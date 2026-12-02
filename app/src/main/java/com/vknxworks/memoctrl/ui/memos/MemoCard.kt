@@ -142,7 +142,7 @@ fun MemoCard(
     Surface(
         shape = CtrlShapes.Card,
         color = Color.Transparent,
-        border = null CtrlColors.AccentText else CtrlColors.Outline),
+        border = null,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Gutter, vertical = 5.dp),
