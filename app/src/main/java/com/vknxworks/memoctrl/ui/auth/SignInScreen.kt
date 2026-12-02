@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.auth
 
+import com.vknxworks.memoctrl.ui.theme.pulseBackground
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -215,7 +216,7 @@ fun SignInScreen(onDone: () -> Unit, onCancel: (() -> Unit)?) {
     BackHandler(enabled = onCancel != null) { onCancel?.invoke() }
 
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().imePadding(),
+        Modifier.fillMaxSize().pulseBackground().systemBarsPadding().imePadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
