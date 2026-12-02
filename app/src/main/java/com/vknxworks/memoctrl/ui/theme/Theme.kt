@@ -207,8 +207,8 @@ private fun schemeOf(p: CtrlPalette) = (if (p.isDark) darkColorScheme() else lig
     scrim = Color.Black,
 )
 
-private val DarkScheme = schemeOf(CtrlColors.Dark)
-private val LightScheme = schemeOf(CtrlColors.Light)
+private val DarkScheme get() = schemeOf(CtrlColors.Dark)
+private val LightScheme get() = schemeOf(CtrlColors.Light)
 
 // ---------- Type ----------
 
