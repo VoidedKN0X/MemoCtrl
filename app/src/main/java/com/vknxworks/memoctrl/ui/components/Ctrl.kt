@@ -86,7 +86,7 @@ import com.vknxworks.memoctrl.ui.theme.Gutter
 /** A section label: mono, uppercase, wide tracking, muted. */
 @Composable
 fun CtrlLabel(text: String, modifier: Modifier = Modifier, color: Color = CtrlColors.Muted) {
-    Text(text.uppercase(), style = CtrlType.Label, color = color, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, style = CtrlType.Label, color = color, modifier = modifier, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** "MEMO/CTRL" with the slash in the accent colour. */
@@ -356,12 +356,12 @@ fun CtrlSwitch(
         modifier
             .size(width = 52.dp, height = 32.dp)
             .alpha(if (enabled) 1f else 0.38f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(percent = 50))
             .background(track)
             .then(toggle)
             .padding(4.dp),
     ) {
-        Box(Modifier.offset(x = knobX).size(24.dp).clip(RoundedCornerShape(7.dp)).background(knob))
+        Box(Modifier.offset(x = knobX).size(24.dp).clip(RoundedCornerShape(percent = 50)).background(knob))
     }
 }
 
@@ -381,7 +381,7 @@ fun CtrlButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = height),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(percent = 50),
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
             contentColor = content,

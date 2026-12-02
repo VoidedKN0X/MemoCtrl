@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.nav
 
+import com.vknxworks.memoctrl.ui.theme.PulseColors
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -72,8 +73,8 @@ fun CtrlBottomBar(
         items.forEachIndexed { i, item ->
             val selected = i == selectedIndex
             val label = stringResource(item.label)
-            val bg by animateColorAsState(if (selected) CtrlColors.Accent else CtrlColors.Surface.copy(alpha = 0f), label = "tab-bg")
-            val fg by animateColorAsState(if (selected) CtrlColors.OnAccent else CtrlColors.Muted, label = "tab-fg")
+            val bg by animateColorAsState(if (selected) PulseColors.Strong else CtrlColors.Surface.copy(alpha = 0f), label = "tab-bg")
+            val fg by animateColorAsState(if (selected) PulseColors.OnStrong else CtrlColors.Muted, label = "tab-fg")
             Row(
                 Modifier
                     .heightIn(min = 48.dp)

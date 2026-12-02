@@ -68,37 +68,37 @@ data class CtrlPalette(
  */
 object CtrlColors {
     /** The one accent colour, as a fill. Change it here and the whole app follows. */
-    val Accent = Color(0xFFB48CFF)
+    val Accent = Color(0xFFF472B6)
     /** Content on an accent fill (both themes). */
-    val OnAccent = Color(0xFF08080A)
+    val OnAccent = Color(0xFF000000)
     /** The accent as text or icon on light backgrounds. */
-    val AccentTextLight = Color(0xFF6A3BDB)
+    val AccentTextLight = Color(0xFFBE185D)
 
     val Dark = CtrlPalette(
         isDark = true,
-        background = Color(0xFF08080A),
-        surface = Color(0xFF141417),
-        raised = Color(0xFF1C1C21),
-        outline = Color(0xFF232328),
-        controlOutline = Color(0xFF2A2A2F),
-        divider = Color(0xFF1E1E23),
-        text = Color(0xFFF4F4F2),
-        muted = Color(0xFFA3A3AB),
-        inactive = Color(0xFF8C8C94),
+        background = Color(0xFF000000),
+        surface = Color(0xFF111215),
+        raised = Color(0xFF1A1B1F),
+        outline = Color(0xFF111215),
+        controlOutline = Color(0xFF1F2025),
+        divider = Color(0xFF1C1D22),
+        text = Color(0xFFF4F5F7),
+        muted = Color(0xFF8E929B),
+        inactive = Color(0xFF7A7E87),
         accentText = Accent,
         onAccentText = OnAccent,
-        switchOffTrack = Color(0xFF2A2A30),
-        switchOffKnob = Color(0xFF8C8C94),
-        progressTrack = Color(0xFF26262C),
-        progressFill = Color(0xFFF4F4F2),
-        pinEmpty = Color(0xFF3A3A41),
-        error = Color(0xFFFF6B6B),
-        onError = Color(0xFF08080A),
+        switchOffTrack = Color(0xFF26272D),
+        switchOffKnob = Color(0xFF7A7E87),
+        progressTrack = Color(0xFF1F2025),
+        progressFill = Color(0xFFF4F5F7),
+        pinEmpty = Color(0xFF2E2F35),
+        error = Color(0xFFFB7185),
+        onError = Color(0xFF000000),
         errorContainer = Color(0xFF3A1416),
         chipFill = Accent.copy(alpha = 0.12f),
         chipBorder = Accent.copy(alpha = 0.28f),
         heat = listOf(
-            Color(0xFF1C1C21),
+            Color(0xFF1A1B1F),
             Accent.copy(alpha = 0.30f),
             Accent.copy(alpha = 0.52f),
             Accent.copy(alpha = 0.76f),
@@ -108,30 +108,30 @@ object CtrlColors {
 
     val Light = CtrlPalette(
         isDark = false,
-        background = Color(0xFFF5F5F1),
+        background = Color(0xFFF3F4F7),
         surface = Color(0xFFFFFFFF),
-        raised = Color(0xFFECECE7),
-        outline = Color(0xFFDEDED7),
-        controlOutline = Color(0xFFD2D2CA),
-        divider = Color(0xFFE6E6E0),
-        text = Color(0xFF0B0B0D),
-        muted = Color(0xFF5C5C64),
-        inactive = Color(0xFF74747C),
+        raised = Color(0xFFE9EBEF),
+        outline = Color(0xFFFFFFFF),
+        controlOutline = Color(0xFFD9DCE2),
+        divider = Color(0xFFECEEF1),
+        text = Color(0xFF111216),
+        muted = Color(0xFF5E626C),
+        inactive = Color(0xFF747882),
         accentText = AccentTextLight,
         onAccentText = Color(0xFFFFFFFF),
-        switchOffTrack = Color(0xFFDCDCD5),
-        switchOffKnob = Color(0xFF74747C),
-        progressTrack = Color(0xFFE2E2DC),
-        progressFill = Color(0xFF0B0B0D),
-        pinEmpty = Color(0xFFC9C9C1),
-        error = Color(0xFFD93636),
+        switchOffTrack = Color(0xFFDADDE3),
+        switchOffKnob = Color(0xFF747882),
+        progressTrack = Color(0xFFE3E6EA),
+        progressFill = Color(0xFF111216),
+        pinEmpty = Color(0xFFCDD1D8),
+        error = Color(0xFFD12B4A),
         onError = Color(0xFFFFFFFF),
         errorContainer = Color(0xFFFBE3E3),
         chipFill = Accent.copy(alpha = 0.18f),
         chipBorder = AccentTextLight.copy(alpha = 0.30f),
         // Pale lilac to deep violet, so even one memo shows on a white card.
         heat = listOf(
-            Color(0xFFECECE7),
+            Color(0xFFE9EBEF),
             Accent.copy(alpha = 0.40f),
             Accent.copy(alpha = 0.70f),
             Accent,
@@ -212,14 +212,14 @@ private val LightScheme = schemeOf(CtrlColors.Light)
 
 // ---------- Type ----------
 
-private fun grotesk(weight: Int) = Font(
-    R.font.space_grotesk,
+private fun instrumentSans(weight: Int) = Font(
+    R.font.instrument_sans,
     FontWeight(weight),
     variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
 )
 
-/** Space Grotesk: all UI text and headings. */
-val SpaceGrotesk = FontFamily(grotesk(400), grotesk(500), grotesk(600), grotesk(700))
+/** Instrument Sans: all UI text and headings. */
+val InstrumentSans = FontFamily(instrumentSans(400), instrumentSans(500), instrumentSans(600), instrumentSans(700))
 
 /** JetBrains Mono: numbers, data, section labels and the wordmark. */
 val JetBrainsMono = FontFamily(
@@ -228,7 +228,7 @@ val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold),
 )
 
-private fun style(size: Int, line: Int, weight: Int, tracking: Double = 0.0, family: FontFamily = SpaceGrotesk) = TextStyle(
+private fun style(size: Int, line: Int, weight: Int, tracking: Double = 0.0, family: FontFamily = InstrumentSans) = TextStyle(
     fontFamily = family,
     fontSize = size.sp,
     lineHeight = line.sp,
@@ -272,12 +272,12 @@ private val AppTypography = Typography(
 
 object CtrlShapes {
     val Card = RoundedCornerShape(22.dp)
-    val Hero = RoundedCornerShape(26.dp)
+    val Hero = RoundedCornerShape(30.dp)
     val Control = RoundedCornerShape(14.dp)
-    val Button = RoundedCornerShape(16.dp)
-    val Chip = RoundedCornerShape(9.dp)
-    val Dot = RoundedCornerShape(2.dp)
-    val Sheet = RoundedCornerShape(26.dp)
+    val Button = RoundedCornerShape(percent = 50)
+    val Chip = RoundedCornerShape(percent = 50)
+    val Dot = RoundedCornerShape(percent = 50)
+    val Sheet = RoundedCornerShape(30.dp)
 }
 
 private val AppShapes = Shapes(

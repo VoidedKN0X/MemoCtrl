@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Ctrl / Signal Light. The dark values are in values-night/colors.xml. -->
-    <color name="window_bg">#FFF5F5F1</color>
+    <color name="window_bg">#F3F4F7</color>
     <color name="ic_bg">#FF121418</color>
     <!-- Accent as text and icons (the #B48CFF fill is too pale on white). -->
     <color name="ctrl_accent_text">#FF6A3BDB</color>

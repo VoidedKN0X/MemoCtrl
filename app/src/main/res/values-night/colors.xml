@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Ctrl / Signal Dark -->
-    <color name="window_bg">#FF08080A</color>
+    <color name="window_bg">#000000</color>
     <color name="ctrl_accent_text">#FFB48CFF</color>
 </resources>
