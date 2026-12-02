@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.tags
 
+import com.vknxworks.memoctrl.ui.theme.PulseRingHero
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -111,9 +112,11 @@ fun TagsScreen() {
             item(key = "stats") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // The one big number: how many memos you've written.
-                    CtrlHeroCard(
-                        label = pluralStringResource(R.plurals.stat_memos, list.size),
+                    // Pulse: the number of memos as one glowing ring.
+                    PulseRingHero(
                         value = list.size.toString(),
+                        label = pluralStringResource(R.plurals.stat_memos, list.size),
+                        fraction = 1f,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatCard(tagCounts.size.toString(), pluralStringResource(R.plurals.stat_tags, tagCounts.size), Modifier.weight(1f))
