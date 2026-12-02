@@ -206,7 +206,7 @@ fun CtrlBackBar(
 fun CtrlHeading(title: String, modifier: Modifier = Modifier, label: String? = null) {
     Column(modifier.fillMaxWidth().padding(start = Gutter, end = Gutter, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) CtrlLabel(label)
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

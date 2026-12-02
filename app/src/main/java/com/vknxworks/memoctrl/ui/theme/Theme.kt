@@ -212,14 +212,8 @@ private val LightScheme get() = schemeOf(CtrlColors.Light)
 
 // ---------- Type ----------
 
-private fun instrumentSans(weight: Int) = Font(
-    R.font.instrument_sans,
-    FontWeight(weight),
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
-)
-
-/** Instrument Sans: all UI text and headings. */
-val InstrumentSans = FontFamily(instrumentSans(400), instrumentSans(500), instrumentSans(600), instrumentSans(700))
+/** The phone's own system font (Roboto, or the manufacturer's): all UI text and headings. */
+val SystemSans: FontFamily = FontFamily.Default
 
 /** JetBrains Mono: numbers, data, section labels and the wordmark. */
 val JetBrainsMono = FontFamily(
@@ -228,7 +222,7 @@ val JetBrainsMono = FontFamily(
     Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold),
 )
 
-private fun style(size: Int, line: Int, weight: Int, tracking: Double = 0.0, family: FontFamily = InstrumentSans) = TextStyle(
+private fun style(size: Int, line: Int, weight: Int, tracking: Double = 0.0, family: FontFamily = SystemSans) = TextStyle(
     fontFamily = family,
     fontSize = size.sp,
     lineHeight = line.sp,
