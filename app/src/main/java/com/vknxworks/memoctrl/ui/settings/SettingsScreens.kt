@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.settings
 
+import com.vknxworks.memoctrl.ui.theme.PulseAccent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,6 +115,14 @@ fun SettingsScreen() {
         ScreenTopBar(stringResource(R.string.settings))
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             // No Appearance group: Ctrl / Signal is dark only, so there's no theme or Material You colour to pick.
+            Group(androidx.compose.ui.res.stringResource(R.string.pulse_appearance)) {
+                GroupSwitch(
+                    androidx.compose.ui.res.stringResource(R.string.pulse_wallpaper),
+                    androidx.compose.ui.res.stringResource(R.string.pulse_wallpaper_subtitle),
+                    checked = PulseAccent.enabled,
+                    onChange = { PulseAccent.set(it) },
+                )
+            }
             Group(stringResource(R.string.group_privacy), footer = stringResource(R.string.privacy_footer)) {
                 val lockOn = c.vault.enabled
                 GroupSwitch(

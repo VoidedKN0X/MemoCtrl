@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.memos
 
+import androidx.compose.ui.graphics.Color
 import android.content.Context
 import android.content.Intent
 import android.text.format.DateUtils
@@ -140,8 +141,8 @@ fun MemoCard(
 
     Surface(
         shape = CtrlShapes.Card,
-        color = CtrlColors.Surface,
-        border = BorderStroke(1.dp, if (memo.pinned) CtrlColors.AccentText else CtrlColors.Outline),
+        color = Color.Transparent,
+        border = null CtrlColors.AccentText else CtrlColors.Outline),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Gutter, vertical = 5.dp),
@@ -322,8 +323,8 @@ fun copyText(context: Context, text: String) {
 fun ExploreCard(memo: RemoteMemo, serverUrl: String?, onChanged: (RemoteMemo) -> Unit = {}, onOpen: (() -> Unit)? = null) {
     Surface(
         shape = CtrlShapes.Card,
-        color = CtrlColors.Surface,
-        border = BorderStroke(1.dp, CtrlColors.Outline),
+        color = Color.Transparent,
+        border = null,
         modifier = Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 5.dp),
     ) {
         Column(

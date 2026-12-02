@@ -580,4 +580,7 @@
     <string name="setting_on">Activé</string>
     <string name="setting_off">Désactivé</string>
     <string name="map_tiles">Afficher la carte dans Lieux</string>
+    <string name="pulse_appearance">Apparence</string>
+    <string name="pulse_wallpaper">Couleur du fond d\'écran</string>
+    <string name="pulse_wallpaper_subtitle">Utiliser la couleur de votre fond d\'écran comme couleur d\'accent au lieu de celle de l\'app</string>
 </resources>

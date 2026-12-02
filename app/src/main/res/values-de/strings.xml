@@ -580,4 +580,7 @@
     <string name="setting_on">An</string>
     <string name="setting_off">Aus</string>
     <string name="map_tiles">Karte in Orte anzeigen</string>
+    <string name="pulse_appearance">Darstellung</string>
+    <string name="pulse_wallpaper">Farbe vom Hintergrundbild</string>
+    <string name="pulse_wallpaper_subtitle">Nutze die Farbe deines Hintergrundbilds als Akzentfarbe statt der eigenen Farbe der App</string>
 </resources>

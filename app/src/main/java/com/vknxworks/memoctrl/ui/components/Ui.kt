@@ -118,7 +118,7 @@ fun Group(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier.fillMaxWidth().padding(horizontal = if (padded) Gutter else 0.dp, vertical = 8.dp)) {
-        if (title != null) CtrlLabel(title, Modifier.padding(start = 4.dp, bottom = 8.dp))
+        if (title != null) CtrlLabel(title, Modifier.padding(start = 16.dp, bottom = 8.dp))
         CtrlCard(contentPadding = PaddingValues(0.dp)) {
             Column(Modifier.hideFirstDivider(), content = content)
         }
@@ -127,7 +127,7 @@ fun Group(
                 footer,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp),
             )
         }
     }

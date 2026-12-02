@@ -475,4 +475,7 @@
     <string name="local_remove_title">Delete memos on this phone?</string>
     <string name="local_remove_body">Every memo, picture and file kept only on this phone is deleted for good. They aren\'t on any server, so they can\'t be brought back.</string>
     <string name="error_local_only">This needs a Memos server.</string>
+    <string name="pulse_appearance">Appearance</string>
+    <string name="pulse_wallpaper">Colour from wallpaper</string>
+    <string name="pulse_wallpaper_subtitle">Use your wallpaper\'s colour as the accent instead of this app\'s own</string>
 </resources>

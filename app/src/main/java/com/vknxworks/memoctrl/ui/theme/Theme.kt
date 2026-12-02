@@ -68,13 +68,13 @@ data class CtrlPalette(
  */
 object CtrlColors {
     /** The one accent colour, as a fill. Change it here and the whole app follows. */
-    val Accent = Color(0xFFF472B6)
+    val Accent get() = PulseAccent.fill(Color(0xFFF472B6))
     /** Content on an accent fill (both themes). */
     val OnAccent = Color(0xFF000000)
     /** The accent as text or icon on light backgrounds. */
-    val AccentTextLight = Color(0xFFBE185D)
+    val AccentTextLight get() = PulseAccent.ink(Color(0xFFBE185D))
 
-    val Dark = CtrlPalette(
+    val Dark get() = CtrlPalette(
         isDark = true,
         background = Color(0xFF000000),
         surface = Color(0xFF111215),
@@ -106,7 +106,7 @@ object CtrlColors {
         ),
     )
 
-    val Light = CtrlPalette(
+    val Light get() = CtrlPalette(
         isDark = false,
         background = Color(0xFFF3F4F7),
         surface = Color(0xFFFFFFFF),
@@ -303,6 +303,8 @@ fun MemoCtrlTheme(
     dark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
+    val pulseContext = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.remember(pulseContext.resources.configuration) { PulseAccent.load(pulseContext); 0 }
     val palette = if (dark) CtrlColors.Dark else CtrlColors.Light
     CompositionLocalProvider(LocalCtrlColors provides palette) {
         MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, shapes = AppShapes, content = content)

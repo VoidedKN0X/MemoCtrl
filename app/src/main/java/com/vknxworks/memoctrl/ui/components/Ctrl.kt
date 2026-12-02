@@ -92,15 +92,7 @@ fun CtrlLabel(text: String, modifier: Modifier = Modifier, color: Color = CtrlCo
 /** "MEMO/CTRL" with the slash in the accent colour. */
 @Composable
 fun CtrlWordmark(modifier: Modifier = Modifier, name: String = "MEMO") {
-    val slash = CtrlColors.AccentText
-    val text = remember(name, slash) {
-        buildAnnotatedString {
-            append(name)
-            withStyle(SpanStyle(color = slash)) { append("/") }
-            append("CTRL")
-        }
-    }
-    Text(text, style = CtrlType.Wordmark, color = CtrlColors.Text, modifier = modifier, maxLines = 1)
+    androidx.compose.material3.Text(name.lowercase().replaceFirstChar { it.uppercase() } + "Ctrl", modifier = modifier, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 }
 
 /** The 8dp square status dot. */
@@ -273,14 +265,14 @@ fun CtrlCard(
     modifier: Modifier = Modifier,
     borderColor: Color = CtrlColors.Outline,
     shape: Shape = CtrlShapes.Card,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(vertical = 16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         shape = shape,
-        color = CtrlColors.Surface,
+        color = Color.Transparent,
         contentColor = CtrlColors.Text,
-        border = BorderStroke(1.dp, borderColor),
+        border = null,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(contentPadding), content = content)
@@ -299,20 +291,20 @@ fun CtrlHeroCard(
 ) {
     Surface(
         shape = CtrlShapes.Hero,
-        color = CtrlColors.Accent,
-        contentColor = CtrlColors.OnAccent,
+        color = Color.Transparent,
+        contentColor = CtrlColors.Text,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label.uppercase(), style = CtrlType.Label.copy(fontWeight = CtrlType.MonoStrong.fontWeight), color = CtrlColors.OnAccent, modifier = Modifier.weight(1f), maxLines = 1)
-                if (labelEnd != null) Text(labelEnd.uppercase(), style = CtrlType.MonoStrong, color = CtrlColors.OnAccent, maxLines = 1)
+                Text(label, style = CtrlType.Label.copy(fontWeight = CtrlType.MonoStrong.fontWeight), color = CtrlColors.Text, modifier = Modifier.weight(1f), maxLines = 1)
+                if (labelEnd != null) Text(labelEnd, style = CtrlType.MonoStrong, color = CtrlColors.Text, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, style = CtrlType.Readout, color = CtrlColors.OnAccent, maxLines = 1)
+                Text(value, style = CtrlType.Readout, color = CtrlColors.Text, maxLines = 1)
                 if (unit != null) {
                     Spacer(Modifier.width(8.dp))
-                    Text(unit, style = MaterialTheme.typography.headlineSmall, color = CtrlColors.OnAccent, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
+                    Text(unit, style = MaterialTheme.typography.headlineSmall, color = CtrlColors.Text, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
                 }
             }
             content()
@@ -373,8 +365,8 @@ fun CtrlButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    container: Color = CtrlColors.Accent,
-    content: Color = CtrlColors.OnAccent,
+    container: Color = PulseColors.Strong,
+    content: Color = PulseColors.OnStrong,
     height: Dp = 56.dp,
 ) {
     Button(
