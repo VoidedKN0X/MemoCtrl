@@ -1,4 +1,5 @@
 package com.vknxworks.memoctrl.ui.nav
+import com.vknxworks.memoctrl.ui.theme.islandBar
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.shadow
@@ -68,7 +69,7 @@ fun CtrlBottomBar(
                 .shadow(24.dp, RoundedCornerShape(percent = 50), ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
                 .height(60.dp)
                 .clip(RoundedCornerShape(percent = 50))
-                .background(PulseColors.Bar)
+                .islandBar()
                 .padding(horizontal = 6.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
@@ -77,8 +78,8 @@ fun CtrlBottomBar(
             items.forEachIndexed { i, item ->
                 val selected = i == selectedIndex
                 val label = stringResource(item.label)
-                val bg by animateColorAsState(if (selected) PulseColors.Strong else CtrlColors.Surface.copy(alpha = 0f), label = "tab-bg")
-                val fg by animateColorAsState(if (selected) PulseColors.OnStrong else CtrlColors.Muted, label = "tab-fg")
+                val bg by animateColorAsState(if (selected) PulseColors.TabFill else CtrlColors.Surface.copy(alpha = 0f), label = "tab-bg")
+                val fg by animateColorAsState(if (selected) PulseColors.TabInk else CtrlColors.Muted, label = "tab-fg")
                 Row(
                     Modifier
                         .heightIn(min = 48.dp)

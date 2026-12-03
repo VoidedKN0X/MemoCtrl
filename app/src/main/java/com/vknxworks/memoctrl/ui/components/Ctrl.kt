@@ -1,4 +1,8 @@
 package com.vknxworks.memoctrl.ui.components
+import com.vknxworks.memoctrl.ui.theme.islandToggle
+import com.vknxworks.memoctrl.ui.theme.islandTrack
+import com.vknxworks.memoctrl.ui.theme.islandInset
+import com.vknxworks.memoctrl.ui.theme.glass
 
 import com.vknxworks.memoctrl.ui.theme.PulseColors
 import androidx.compose.animation.animateColorAsState
@@ -274,9 +278,9 @@ fun CtrlCard(
         color = Color.Transparent,
         contentColor = CtrlColors.Text,
         border = null,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.glass().fillMaxWidth(),
     ) {
-        Column(Modifier.padding(contentPadding), content = content)
+        Column(Modifier.padding(contentPadding).islandInset(contentPadding), content = content)
     }
 }
 
@@ -339,18 +343,18 @@ fun CtrlSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val knobX by animateDpAsState(if (checked) 20.dp else 0.dp, label = "knob")
+    val knobX by animateDpAsState(if (checked) 20.dp else 0.dp, animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = androidx.compose.animation.core.Spring.StiffnessMedium), label = "knob")
     val track by animateColorAsState(if (checked) CtrlColors.Accent else CtrlColors.SwitchOffTrack, label = "track")
-    val knob by animateColorAsState(if (checked) CtrlColors.OnAccent else CtrlColors.SwitchOffKnob, label = "knob-color")
+    val knob by animateColorAsState(if (checked) Color.White else CtrlColors.SwitchOffKnob, label = "knob-color")
     val toggle = if (onCheckedChange != null) {
-        Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+        Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = islandToggle(onCheckedChange))
     } else Modifier
     Box(
         modifier
             .size(width = 52.dp, height = 32.dp)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(RoundedCornerShape(percent = 50))
-            .background(track)
+            .islandTrack(checked, track)
             .then(toggle)
             .padding(4.dp),
     ) {

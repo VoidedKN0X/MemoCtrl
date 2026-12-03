@@ -1,4 +1,5 @@
 package com.vknxworks.memoctrl.ui.nav
+import com.vknxworks.memoctrl.ui.theme.islandSource
 
 import com.vknxworks.memoctrl.ui.theme.pulseBackground
 import com.vknxworks.memoctrl.ui.theme.PulseStatusBar
@@ -229,7 +230,7 @@ private fun PhoneLayout(
 
 @Composable
 private fun AppNavHost(navController: NavHostController) {
-    NavHost(navController, startDestination = MemosRoute) {
+    NavHost(navController, startDestination = MemosRoute, modifier = Modifier.islandSource()) {
         composable<MemosRoute> { MemosScreen() }
         composable<TagsRoute> { TagsScreen() }
         composable<ExploreRoute> { ExploreScreen() }
