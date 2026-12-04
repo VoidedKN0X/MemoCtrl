@@ -226,6 +226,14 @@ fun MemoBody(memo: MemoEntity, preview: Boolean, onShowMore: (() -> Unit)? = nul
     if (text.isNotBlank()) {
         Markdown(text, serverUrl = session?.account?.host, actions = actions, selectable = selectable)
     }
+    // Easter egg: a memo that is just "42" gets the question it answers.
+    if (memo.content.trim() == "42") {
+        Text(
+            stringResource(R.string.egg_42),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
     if (cut && onShowMore != null) {
         Text(
             stringResource(R.string.show_more),
