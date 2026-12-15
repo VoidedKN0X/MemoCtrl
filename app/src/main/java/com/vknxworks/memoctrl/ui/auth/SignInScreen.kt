@@ -1,4 +1,7 @@
 package com.vknxworks.memoctrl.ui.auth
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.autofill.ContentDataType
 
 import com.vknxworks.memoctrl.ui.theme.pulseBackground
 import android.content.pm.PackageManager
@@ -298,6 +301,8 @@ fun SignInScreen(onDone: () -> Unit, onCancel: (() -> Unit)?) {
                 Field(
                     token, { token = it },
                     label = stringResource(R.string.signin_token),
+                    // An access token, not a login: other apps' autofill services shouldn't offer to save it.
+                    modifier = Modifier.semantics { contentDataType = ContentDataType.None },
                     visual = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next, autoCorrectEnabled = false),
                     enabled = !busy,

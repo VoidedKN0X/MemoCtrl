@@ -1,4 +1,8 @@
 package com.vknxworks.memoctrl.ui.nav
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import com.vknxworks.memoctrl.ui.theme.islandBar
 
 import androidx.compose.foundation.layout.Box
@@ -63,7 +67,9 @@ fun CtrlBottomBar(
 ) {
     val haptics = LocalHapticFeedback.current
     // Pulse: a floating pill only as wide as its tabs, centred, translucent, with a soft shadow.
-    Box(modifier.fillMaxWidth().padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+    // The 20 dp gutters come from where the bar is placed, not again here: at large text they're room for the
+    // selected tab's label.
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .shadow(24.dp, RoundedCornerShape(percent = 50), ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
@@ -80,8 +86,11 @@ fun CtrlBottomBar(
                 val label = stringResource(item.label)
                 val bg by animateColorAsState(if (selected) PulseColors.TabFill else CtrlColors.Surface.copy(alpha = 0f), label = "tab-bg")
                 val fg by animateColorAsState(if (selected) PulseColors.TabInk else CtrlColors.Muted, label = "tab-fg")
+                // The selected tab's label gives way first (big fonts, display size, long translations): the other
+                // tabs keep their 48 dp and are never squeezed out of the bar.
+                var labelFits by remember(label) { mutableStateOf(true) }
                 Row(
-                    Modifier
+                    (if (selected) Modifier.weight(1f, fill = false) else Modifier)
                         .heightIn(min = 48.dp)
                         .widthIn(min = 48.dp)
                         .clip(ItemShape)
@@ -100,10 +109,14 @@ fun CtrlBottomBar(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(if (selected) item.selectedIcon else item.icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
-                    AnimatedVisibility(visible = selected, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                    // The label only when it fits whole (a cut-off label helps nobody); the tab keeps its name for TalkBack.
+                    AnimatedVisibility(visible = selected && labelFits, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+                            Text(
+                                label, style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, softWrap = false,
+                                overflow = TextOverflow.Clip, onTextLayout = { if (it.hasVisualOverflow) labelFits = false },
+                            )
                         }
                     }
                 }

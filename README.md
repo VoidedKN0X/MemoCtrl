@@ -247,4 +247,4 @@ MemoCtrl is licensed under the [GNU General Public License v3.0](LICENSE). © VK
 
 MemoCtrl is an independent app and isn't made by or affiliated with the Memos project.
 
-The bundled [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) font is licensed under the SIL Open Font License 1.1 (see `FONT-LICENSE-JetBrainsMono.txt`).
+MemoCtrl bundles no fonts: it uses your phone's own fonts.

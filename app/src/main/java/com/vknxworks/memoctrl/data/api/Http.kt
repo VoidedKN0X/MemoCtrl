@@ -1,4 +1,6 @@
 package com.vknxworks.memoctrl.data.api
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.KSerializer
@@ -72,7 +74,9 @@ suspend fun OkHttpClient.fetchText(request: Request): String = fetchWithHeaders(
 /** Like [fetchText], and also hands back the answer's headers (for sign-in cookies). */
 suspend fun OkHttpClient.fetchWithHeaders(request: Request): Pair<String, okhttp3.Headers> {
     newCall(request).await().use { response ->
-        val text = response.body?.string().orEmpty()
+        // Reading the body reads from the network (only its first few kilobytes come with the headers): never on the
+        // main thread, where Android ends it with NetworkOnMainThreadException.
+        val text = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
         if (!response.isSuccessful) {
             val message = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull()
                 ?.let { it.message ?: it.error }
