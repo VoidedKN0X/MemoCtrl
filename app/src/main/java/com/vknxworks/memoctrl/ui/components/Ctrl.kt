@@ -1,4 +1,5 @@
 package com.vknxworks.memoctrl.ui.components
+import androidx.compose.ui.unit.sp
 import com.vknxworks.memoctrl.ui.theme.islandToggle
 import com.vknxworks.memoctrl.ui.theme.islandTrack
 import com.vknxworks.memoctrl.ui.theme.islandInset
@@ -97,7 +98,7 @@ fun CtrlLabel(text: String, modifier: Modifier = Modifier, color: Color = CtrlCo
 /** "MEMO/CTRL" with the slash in the accent colour. */
 @Composable
 fun CtrlWordmark(modifier: Modifier = Modifier, name: String = "MEMO") {
-    androidx.compose.material3.Text(name.lowercase().replaceFirstChar { it.uppercase() } + "Ctrl", modifier = modifier, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    androidx.compose.material3.Text(name.lowercase().replaceFirstChar { it.uppercase() } + "Ctrl", modifier = modifier, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** The 8dp square status dot. */
@@ -111,7 +112,7 @@ fun CtrlDot(color: Color, modifier: Modifier = Modifier) {
 fun CtrlStatus(text: String, active: Boolean, modifier: Modifier = Modifier) {
     val color = if (active) CtrlColors.AccentText else CtrlColors.Inactive
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = CtrlType.MonoStrong, color = color, maxLines = 1)
+        Text(text.uppercase(), style = CtrlType.MonoStrong, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
         CtrlDot(color)
     }
@@ -302,14 +303,14 @@ fun CtrlHeroCard(
     ) {
         Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = CtrlType.Label.copy(fontWeight = CtrlType.MonoStrong.fontWeight), color = CtrlColors.Text, modifier = Modifier.weight(1f), maxLines = 1)
-                if (labelEnd != null) Text(labelEnd, style = CtrlType.MonoStrong, color = CtrlColors.Text, maxLines = 1)
+                Text(label, style = CtrlType.Label.copy(fontWeight = CtrlType.MonoStrong.fontWeight), color = CtrlColors.Text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (labelEnd != null) Text(labelEnd, style = CtrlType.MonoStrong, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(value, style = CtrlType.Readout, color = CtrlColors.Text, maxLines = 1)
+                Text(value, style = CtrlType.Readout, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = CtrlType.Readout.fontSize * 0.6f, maxFontSize = CtrlType.Readout.fontSize, stepSize = 1.sp))
                 if (unit != null) {
                     Spacer(Modifier.width(8.dp))
-                    Text(unit, style = MaterialTheme.typography.headlineSmall, color = CtrlColors.Text, maxLines = 1, modifier = Modifier.padding(bottom = 6.dp))
+                    Text(unit, style = MaterialTheme.typography.headlineSmall, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 6.dp))
                 }
             }
             content()

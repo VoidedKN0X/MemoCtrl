@@ -227,7 +227,7 @@ fun MemoSocial(memoRemoteId: String, visibility: MemoVisibility, archived: Boole
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row {
-                    Text(relativeTime(comment.date.toEpochMilli()).uppercase(), style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = 1)
+                    Text(relativeTime(comment.date.toEpochMilli()).uppercase(), style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val author = comment.creator?.name?.takeIf { it.isNotBlank() }
                     if (author != null) {
                         Spacer(Modifier.width(10.dp))

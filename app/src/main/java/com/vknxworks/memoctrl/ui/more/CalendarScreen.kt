@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.container
@@ -129,7 +131,7 @@ fun CalendarScreen() {
                                     style = CtrlType.Label,
                                     color = CtrlColors.Muted,
                                     textAlign = TextAlign.Center,
-                                    maxLines = 1,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = CtrlType.Label.fontSize * 0.6f, maxFontSize = CtrlType.Label.fontSize, stepSize = 1.sp),
                                     modifier = Modifier.weight(1f).padding(vertical = 6.dp),
                                 )
                             }

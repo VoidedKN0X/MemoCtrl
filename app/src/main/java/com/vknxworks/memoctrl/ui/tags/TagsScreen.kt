@@ -1,5 +1,7 @@
 package com.vknxworks.memoctrl.ui.tags
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.vknxworks.memoctrl.ui.theme.PulseRingHero
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -150,7 +152,7 @@ fun TagsScreen() {
                                         pluralStringResource(R.plurals.tag_count, count, count).uppercase(),
                                         style = CtrlType.MonoStrong,
                                         color = CtrlColors.Muted,
-                                        maxLines = 1,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                             )
@@ -166,7 +168,7 @@ fun TagsScreen() {
 private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
     CtrlCard(modifier) {
         CtrlLabel(label)
-        Text(value, style = CtrlType.ReadoutSmall, color = CtrlColors.Text, maxLines = 1, modifier = Modifier.padding(top = 10.dp))
+        Text(value, style = CtrlType.ReadoutSmall, color = CtrlColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = CtrlType.ReadoutSmall.fontSize * 0.6f, maxFontSize = CtrlType.ReadoutSmall.fontSize, stepSize = 1.sp), modifier = Modifier.padding(top = 10.dp))
     }
 }
 

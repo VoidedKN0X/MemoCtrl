@@ -183,7 +183,7 @@ fun MemoHeader(
     onMenu: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = if (onMenu == null) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(time.uppercase(), style = CtrlType.Mono.copy(letterSpacing = 0.06.em), color = CtrlColors.Muted, maxLines = 1)
+        Text(time.uppercase(), style = CtrlType.Mono.copy(letterSpacing = 0.06.em), color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (author != null) {
             Spacer(Modifier.width(10.dp))
             Text("@$author", style = CtrlType.Mono, color = CtrlColors.AccentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
