@@ -10,6 +10,15 @@ Part of the [Ctrl series](#the-ctrl-series) by VKNXWorks.
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/VoidedKN0X/MemoCtrl"><img src=".github/assets/badge_obtainium.png" alt="Get it on Obtainium" height="80"></a> <a href="https://voidedkn0x.github.io/CtrlF-Droid/"><img src=".github/assets/badge_ctrlf-droid.png" alt="Get it from our F-Droid repo" height="80"></a>
 
+## Screenshots
+
+<p>
+<img src=".github/assets/screenshots/1-memos.png" width="200" alt="Memos">
+<img src=".github/assets/screenshots/2-explore.png" width="200" alt="Explore">
+<img src=".github/assets/screenshots/3-tags.png" width="200" alt="Tags">
+<img src=".github/assets/screenshots/4-search.png" width="200" alt="Search">
+</p>
+
 ## Features
 
 - **Timeline** of your memos, pinned ones first, with pull to sync
