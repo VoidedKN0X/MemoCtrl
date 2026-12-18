@@ -337,6 +337,13 @@ class SessionManager(
      */
     suspend fun signIn(address: String, credentials: Credentials, label: String, allowNewer: Boolean): Account {
         val (host, explicit) = normalize(address)
+        // Plain HTTP only to an address on your own network (or VPN): over the internet the password, the access
+        // token and every memo would be readable on the way. Accounts added before this rule keep working.
+        host.toHttpUrlOrNull()?.let { url ->
+            if (!url.isHttps && !com.vknxworks.memoctrl.data.net.PrivateHosts.isPrivateHost(url.host)) {
+                throw ApiException(str(R.string.error_http_public, url.host))
+            }
+        }
         // Only reached for an http:// address the user typed or confirmed in the "unencrypted" dialog.
         CleartextPolicy.allowServer(host)
         val (api, version) = try {

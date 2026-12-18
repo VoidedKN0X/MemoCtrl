@@ -305,7 +305,7 @@ fun MemoCtrlTheme(
     androidx.compose.runtime.remember(pulseContext.resources.configuration) { PulseAccent.load(pulseContext); 0 }
     val palette = if (dark) CtrlColors.Dark else CtrlColors.Light
     CompositionLocalProvider(LocalCtrlColors provides palette) {
-        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, shapes = AppShapes, content = content)
+        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, shapes = AppShapes, content = { NoKeyboardLearning(content) })
     }
 }
 

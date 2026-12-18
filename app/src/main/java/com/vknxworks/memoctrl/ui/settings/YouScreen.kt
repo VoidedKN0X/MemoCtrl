@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.settings
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -158,7 +159,12 @@ fun YouScreen() {
                 GroupRow(
                     acc.host,
                     listOfNotNull(
-                        if (acc.isEncrypted) null else stringResource(R.string.not_encrypted),
+                        when {
+                            acc.isEncrypted -> null
+                            // An account from before plain HTTP was limited to your own network: it still works, with a clear warning.
+                            !com.vknxworks.memoctrl.data.net.PrivateHosts.isPrivateHost(acc.host.toHttpUrlOrNull()?.host.orEmpty()) -> stringResource(R.string.not_encrypted_public)
+                            else -> stringResource(R.string.not_encrypted)
+                        },
                         stringResource(
                             when (acc.defaultVisibility) {
                                 MemoVisibility.PRIVATE -> R.string.default_visibility_private

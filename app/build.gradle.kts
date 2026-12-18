@@ -25,8 +25,8 @@ android {
         minSdk = 35
         targetSdk = 36
         // Bump both to publish a new release (see CHANGELOG.md).
-        versionCode = 44
-        versionName = "0.15.2"
+        versionCode = 45
+        versionName = "0.15.3"
         // 64-bit ARM phones only (arm64-v8a), like every Ctrl app.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -40,6 +40,11 @@ android {
                 keyPassword = System.getenv("KEY_PASSWORD")
             }
         }
+    }
+
+    // Only the app's own four languages: the libraries' strings in 80 other languages are left out.
+    androidResources {
+        localeFilters += listOf("en", "nl", "fr", "de")
     }
 
     buildTypes {
@@ -131,4 +136,6 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.markdown)
+
+    testImplementation(libs.junit)
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
@@ -80,7 +81,8 @@ fun MemoDetailScreen(id: String) {
             is Lookup.Found -> {
                 val m = l.memo
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Gutter).padding(bottom = 32.dp),
+                    // The page ends above the keyboard, so the comment you type (and its Send button) stay in view.
+                    Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Gutter).padding(bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     MemoHeader(

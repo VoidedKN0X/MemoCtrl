@@ -145,6 +145,8 @@ private data class V1CreateMemo(
     @Serializable(with = Rfc3339InstantSerializer::class)
     val createTime: Instant? = null,
     val location: MemoLocation? = null,
+    /** "memos/abc" for a comment on a server where a comment is a memo with a parent (see [MemosV1.listComments]). */
+    val parent: String? = null,
 )
 
 @Serializable
@@ -324,6 +326,9 @@ class MemosV1(
     }
 
     /** "memos/abc" (or "memos/abc|…") to "abc". */
+    /** Comments are memos too on newer servers (they have a parent): never part of a timeline, archive or search. */
+    private fun List<V1Memo>.withoutComments(): List<V1Memo> = filter { it.parent.isNullOrBlank() }
+
     private fun idOf(name: String) = name.substringBefore('|').substringAfterLast('/')
     private fun nameOf(identifier: String) = identifier.substringBefore('|')
 
@@ -422,7 +427,7 @@ class MemosV1(
         var token: String? = null
         do {
             val p = page(PAGE_SIZE, token, state, "creator == \"$userName\"")
-            out += p.memos.map(::convert)
+            out += p.memos.withoutComments().map(::convert)
             token = p.nextPageToken?.takeIf { it.isNotEmpty() }
         } while (token != null)
         return out
@@ -432,7 +437,8 @@ class MemosV1(
     override suspend fun listArchivedMemos() = listAll(V1State.ARCHIVED)
 
     override suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> {
-        val p = page(pageSize, pageToken, null, "visibility in [\"PUBLIC\", \"PROTECTED\"]")
+        val all = page(pageSize, pageToken, null, "visibility in [\"PUBLIC\", \"PROTECTED\"]")
+        val p = all.copy(memos = all.memos.withoutComments())
         val creators = p.memos.mapNotNull { it.creator }.toSet()
         val users = coroutineScope {
             creators.map { creator ->
@@ -632,17 +638,54 @@ class MemosV1(
         return withCreators(listOf(memo)).first()
     }
 
-    override suspend fun listComments(memoRemoteId: String): List<RemoteMemo> {
-        val out = ArrayList<V1Memo>()
-        var token: String? = null
-        do {
-            val p = routed {
+    /**
+     * True once this server showed it has no "memos/{id}/comments" (Memos 26.11): there a comment is an
+     * ordinary memo with a "parent", listed with a filter and made like any memo. Such comments also come
+     * along in every list of memos, which is why the lists leave out memos with a parent ([withoutComments]).
+     */
+    @Volatile private var commentsAreMemos = false
+
+    private suspend fun commentsPage(memoRemoteId: String, token: String?, byParent: Boolean): V1ListMemos =
+        if (byParent) {
+            page(100, token, null, "parent == \"memos/${idOf(memoRemoteId)}\"")
+        } else {
+            routed {
                 val url = api("memos").addPathSegment(idOf(memoRemoteId)).addPathSegment("comments").apply {
                     addQueryParameter("pageSize", "100")
                     if (!token.isNullOrEmpty()) addQueryParameter("pageToken", token)
                 }.build()
                 http.fetchJson(request(url).build(), V1ListMemos.serializer())
             }
+        }
+
+    /**
+     * Runs [call] the way this server is known to keep comments. A 404 from ".../comments" on a server with
+     * the new addresses is tried once more the other way; if that doesn't work either, the first answer stands
+     * (the memo itself may be gone).
+     */
+    private suspend fun <T> commentCall(call: suspend (byParent: Boolean) -> T): T {
+        if (commentsAreMemos) return call(true)
+        try {
+            return call(false)
+        } catch (e: ApiException) {
+            if (e.status != 404 || routes[host] != true) throw e
+            val other = try {
+                call(true)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Exception) {
+                throw e
+            }
+            commentsAreMemos = true
+            return other
+        }
+    }
+
+    override suspend fun listComments(memoRemoteId: String): List<RemoteMemo> {
+        val out = ArrayList<V1Memo>()
+        var token: String? = null
+        do {
+            val p = commentCall { byParent -> commentsPage(memoRemoteId, token, byParent) }
             out += p.memos
             token = p.nextPageToken?.takeIf { it.isNotEmpty() }
         } while (token != null && out.size < MAX_LISTED)
@@ -650,10 +693,20 @@ class MemosV1(
     }
 
     override suspend fun createComment(memoRemoteId: String, content: String, visibility: MemoVisibility): RemoteMemo {
-        val json = ApiJson.encodeToString(V1CreateMemo.serializer(), V1CreateMemo(content = content, visibility = visibility.toApi()))
-        val memo = routed {
-            val url = api("memos").addPathSegment(idOf(memoRemoteId)).addPathSegment("comments").build()
-            http.fetchJson(request(url).post(jsonBody(json)).build(), V1Memo.serializer())
+        val memo = commentCall { byParent ->
+            if (byParent) {
+                val json = ApiJson.encodeToString(
+                    V1CreateMemo.serializer(),
+                    V1CreateMemo(content = content, visibility = visibility.toApi(), parent = "memos/${idOf(memoRemoteId)}"),
+                )
+                routed { http.fetchJson(request(api("memos").build()).post(jsonBody(json)).build(), V1Memo.serializer()) }
+            } else {
+                val json = ApiJson.encodeToString(V1CreateMemo.serializer(), V1CreateMemo(content = content, visibility = visibility.toApi()))
+                routed {
+                    val url = api("memos").addPathSegment(idOf(memoRemoteId)).addPathSegment("comments").build()
+                    http.fetchJson(request(url).post(jsonBody(json)).build(), V1Memo.serializer())
+                }
+            }
         }
         return withCreators(listOf(memo)).first()
     }
@@ -796,7 +849,7 @@ class MemosV1(
     override suspend fun listMemosByFilter(filter: String, pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> {
         val own = "creator == \"$userName\""
         val p = page(pageSize, pageToken, V1State.NORMAL, if (filter.isBlank()) own else "$own && ($filter)")
-        return p.memos.map(::convert) to p.nextPageToken?.takeIf { it.isNotEmpty() }
+        return p.memos.withoutComments().map(::convert) to p.nextPageToken?.takeIf { it.isNotEmpty() }
     }
 
     /** False once this server said it has no link previews (Memos 0.27 and 0.28), so it isn't asked again. */

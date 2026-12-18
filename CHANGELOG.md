@@ -4,6 +4,22 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.15.3 (2026-12-18)
+
+Checked on a test phone (Galaxy S9, Android 16) against a real Memos 0.31 server on a computer, updating from 0.15.2 with an account signed in.
+
+### Fixed
+- **Writing a comment: the field no longer disappears behind the keyboard.** On a memo's page the comment field and its Send button stayed under the keyboard, so you typed without seeing it. The page now ends above the keyboard.
+- **Comments on Memos 26.11 and newer** work again (they answered "not found"), and comments no longer show up as memos of their own in the timeline.
+- Links and #tags keep the right colour after switching between light and dark.
+- Screen readers say "New memo" for the New memo button.
+- Single-line texts end in an ellipsis instead of being cut off.
+
+### Security
+- **Plain `http://` is only accepted for a Memos server on your own network or VPN.** A new sign-in to a server on the internet needs `https://`, and MemoCtrl says so. An account you already have keeps working, with a clearer warning on the You page.
+- The keyboard is asked not to learn from what you type in MemoCtrl, memos included. Words it already knows are still suggested.
+- Releases are signed with APK Signature Scheme v3 as well as v2, with the same key: updates install as before.
+
 ## v0.15.2 (2026-12-16)
 
 Checked on a phone (Android 17): the first-run setup screen at large text and display size and in landscape. Without a test server for it, the rest was checked against the code and with the unit tests, not on the phone.

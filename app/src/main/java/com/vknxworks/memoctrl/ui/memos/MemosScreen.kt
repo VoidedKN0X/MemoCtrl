@@ -136,7 +136,8 @@ private fun MemoTimeline(sync: ManualSync, filter: ((MemoEntity) -> Boolean)?, n
         ExtendedFloatingActionButton(
             onClick = { nav.navigate(EditorRoute(text = newMemoText)) },
             expanded = expandedFab,
-            icon = { Icon(Icons.Outlined.Add, null, Modifier.size(22.dp)) },
+            // The label goes on the icon: Material leaves the text of an extended button out of what TalkBack reads.
+            icon = { Icon(Icons.Outlined.Add, stringResource(R.string.new_memo), Modifier.size(22.dp)) },
             text = { Text(stringResource(R.string.new_memo), style = MaterialTheme.typography.titleMedium) },
             shape = RoundedCornerShape(18.dp),
             containerColor = CtrlColors.Accent,

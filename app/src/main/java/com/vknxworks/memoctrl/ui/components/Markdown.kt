@@ -38,6 +38,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -188,7 +190,8 @@ private fun Heading(node: ASTNode, src: String, actions: MarkdownActions, style:
         it.type == MarkdownTokenTypes.ATX_CONTENT || it.type == MarkdownTokenTypes.SETEXT_CONTENT
     }
     val builder = rememberInline(src, actions)
-    val text = remember(src, node.startOffset) {
+    // The builder is a key: it carries the theme's colours, and a theme change must restyle links, #tags and code.
+    val text = remember(builder, node.startOffset) {
         if (content == null) AnnotatedString("") else builder.build(content, trim = true).text
     }
     Text(text, style = style.copy(color = MaterialTheme.colorScheme.onSurface))
@@ -197,7 +200,7 @@ private fun Heading(node: ASTNode, src: String, actions: MarkdownActions, style:
 @Composable
 private fun Paragraph(node: ASTNode, src: String, serverUrl: String?, actions: MarkdownActions, style: TextStyle) {
     val builder = rememberInline(src, actions)
-    val built = remember(src, node.startOffset, node.endOffset) { builder.build(node, trim = true) }
+    val built = remember(builder, node.startOffset, node.endOffset) { builder.build(node, trim = true) }
     if (built.text.isNotEmpty()) Text(built.text, style = style.copy(color = style.color.takeOrElse(MaterialTheme.colorScheme.onSurface)))
     built.images.forEach { MarkdownImage(it, serverUrl) }
 }
@@ -233,7 +236,10 @@ private fun ListItem(item: ASTNode, src: String, serverUrl: String?, actions: Ma
                     onCheckedChange = actions.onCheckbox?.let { cb -> { _: Boolean -> cb(!checked, checkbox.startOffset, checkbox.endOffset) } },
                     // Without something to do on a tap, the box shows as read-only instead of as a control that does nothing.
                     enabled = actions.onCheckbox != null,
-                    modifier = Modifier.padding(end = 8.dp, top = 2.dp).size(20.dp),
+                    // TalkBack reads the task's own words with the box, not just "checkbox".
+                    modifier = Modifier.padding(end = 8.dp, top = 2.dp).size(20.dp).semantics {
+                        contentDescription = src.substring(checkbox.endOffset, item.endOffset).trim().lineSequence().firstOrNull().orEmpty()
+                    },
                 )
             }
         } else {
@@ -271,7 +277,7 @@ private fun findCheckbox(item: ASTNode): ASTNode? {
 @Composable
 private fun Table(node: ASTNode, src: String, actions: MarkdownActions, style: TextStyle) {
     val builder = rememberInline(src, actions)
-    val rows = remember(src, node.startOffset) {
+    val rows = remember(builder, node.startOffset) {
         node.children.filter { it.type == GFMElementTypes.HEADER || it.type == GFMElementTypes.ROW }.map { row ->
             (row.type == GFMElementTypes.HEADER) to row.children.filter { it.type == GFMTokenTypes.CELL }.map { builder.build(it, trim = true).text }
         }
@@ -370,7 +376,7 @@ private class Built(val text: AnnotatedString, val images: List<InlineImage>)
 private fun rememberInline(src: String, actions: MarkdownActions): InlineBuilder {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    return remember(src, actions, colors.primary) {
+    return remember(src, actions, colors.primary, colors.surfaceContainerHighest) {
         InlineBuilder(
             src = src,
             linkStyle = TextLinkStyles(SpanStyle(color = colors.primary, textDecoration = TextDecoration.Underline)),
