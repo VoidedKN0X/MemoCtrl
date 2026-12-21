@@ -4,6 +4,14 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.15.4 (2026-12-21)
+
+No change to the app itself.
+
+### Security
+- **Releases are now really signed with APK Signature Scheme v3 as well as v2**, with the same key: updates install as before. The notes of 0.15.3 said so already, but that build was still signed with v2 only.
+- Every release build is now checked for new permissions, for libraries with known vulnerabilities, and for leftover logging.
+
 ## v0.15.3 (2026-12-18)
 
 Checked on a test phone (Galaxy S9, Android 16) against a real Memos 0.31 server on a computer, updating from 0.15.2 with an account signed in.
