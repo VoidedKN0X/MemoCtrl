@@ -71,18 +71,6 @@ Part of the [Ctrl series](#the-ctrl-series) by VKNXWorks.
 
 If the Obtainium button doesn't open the app, add `https://github.com/VoidedKN0X/MemoCtrl` in Obtainium by hand.
 
-## Getting started
-
-1. Enter your Memos address, e.g. `https://memos.example.com`.
-2. Sign in with your Memos username and password. MemoCtrl asks your server for an access token of its own and never keeps your password.
-3. Tap **New memo** and write something.
-
-No server? Tap **Use without a server** on the first screen. Your memos stay on the phone; later, add a server under your profile picture › **Servers and accounts** and tap **Move memos to a server**.
-
-Accounts that sign in with SSO can use **Access token** instead: make one in Memos under **Settings > My account > Access tokens** (one that never expires) and paste it in.
-
-Settings, the archive, attachments, accounts and sign out are behind your profile picture at the top right.
-
 ## Is it safe to install?
 
 - **Open source:** all of MemoCtrl's code is in this repo, under the GPL-3.0 licence.
@@ -113,6 +101,18 @@ Settings, the archive, attachments, accounts and sign out are behind your profil
 The last three come with Android's background-work library, which runs background sync. Android also lists a permission named after MemoCtrl itself (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`): it only lets MemoCtrl's own parts talk to each other, and no other app can hold it. MemoCtrl has no permission for your location, contacts, phone calls or files; it can't install apps or run in the foreground.
 
 See [Privacy](#privacy) for what MemoCtrl sends and where.
+
+## Getting started
+
+1. Enter your Memos address, e.g. `https://memos.example.com`.
+2. Sign in with your Memos username and password. MemoCtrl asks your server for an access token of its own and never keeps your password.
+3. Tap **New memo** and write something.
+
+No server? Tap **Use without a server** on the first screen. Your memos stay on the phone; later, add a server under your profile picture › **Servers and accounts** and tap **Move memos to a server**.
+
+Accounts that sign in with SSO can use **Access token** instead: make one in Memos under **Settings > My account > Access tokens** (one that never expires) and paste it in.
+
+Settings, the archive, attachments, accounts and sign out are behind your profile picture at the top right.
 
 ## Tips and troubleshooting
 
@@ -159,6 +159,10 @@ While the lock, PIN or sign-in screen or a "can't be undone" confirmation is sho
 - **Location:** MemoCtrl can't see where your phone is (it has no location permission). A memo's location is only what you type in, or what it already had from the server.
 - **No backups:** Android doesn't back up MemoCtrl's data or move it to a new phone. Your memos live on your own server; memos of **Use without a server** only live on the phone, so move them to a server to keep them safe.
 - **Notifications:** only the optional "Background sync failed" notice, which never shows memo text, and only after you allow notifications.
+
+## Security
+
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/MemoCtrl/security/advisories/new). [SECURITY.md](SECURITY.md) says what counts, which versions get fixes and how releases are built and protected.
 
 ## How MemoCtrl is made
 
