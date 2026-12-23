@@ -253,7 +253,7 @@ fun CtrlAvatar(
     }
 }
 
-/** Up to two initials of a name: "Axel Smith" -> "AS", "axel" -> "AX". */
+/** Up to two initials of a name: "Alice Smith" -> "AS", "alice" -> "AL". */
 fun initialsOf(name: String): String {
     val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return when {
