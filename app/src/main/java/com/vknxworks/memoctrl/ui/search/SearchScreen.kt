@@ -44,6 +44,8 @@ import com.vknxworks.memoctrl.ui.components.MessageView
 import com.vknxworks.memoctrl.ui.components.TabTitle
 import com.vknxworks.memoctrl.ui.memos.MemoCard
 import com.vknxworks.memoctrl.ui.nav.LocalNavigator
+import com.vknxworks.memoctrl.ui.nav.SearchRoute
+import com.vknxworks.memoctrl.ui.nav.rememberTabListState
 import com.vknxworks.memoctrl.ui.theme.Gutter
 import com.vknxworks.memoctrl.util.matchesSearch
 import com.vknxworks.memoctrl.data.model.MemoEntity
@@ -123,7 +125,7 @@ fun SearchScreen() {
                 stringResource(R.string.search_nothing_body, found.query),
                 modifier = Modifier.padding(bottom = LocalBottomClearance.current),
             )
-            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomClearance.current)) {
+            else -> LazyColumn(state = rememberTabListState(SearchRoute), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomClearance.current)) {
                 items(results, key = { it.identifier }) { m -> MemoCard(m, onOpen = { nav.memo(m.identifier) }) }
                 if (archivedResults.isNotEmpty()) {
                     item(key = "archived-header") {

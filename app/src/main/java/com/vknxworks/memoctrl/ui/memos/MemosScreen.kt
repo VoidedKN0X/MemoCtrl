@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.FloatingActionButtonDefaults
+import com.vknxworks.memoctrl.ui.nav.MemosRoute
+import com.vknxworks.memoctrl.ui.nav.rememberTabListState
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -89,7 +91,7 @@ private fun MemoTimeline(sync: ManualSync, filter: ((MemoEntity) -> Boolean)?, n
         }
         filtered
     }
-    val listState = rememberLazyListState()
+    val listState = rememberTabListState(MemosRoute)
     var pulled by remember { mutableStateOf(false) }
     val expandedFab by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 

@@ -41,8 +41,10 @@ import com.vknxworks.memoctrl.ui.components.MessageView
 import com.vknxworks.memoctrl.ui.components.TabTitle
 import com.vknxworks.memoctrl.ui.components.friendlyMessage
 import com.vknxworks.memoctrl.ui.memos.ExploreCard
+import com.vknxworks.memoctrl.ui.nav.ExploreRoute
 import com.vknxworks.memoctrl.ui.nav.LocalNavigator
 import com.vknxworks.memoctrl.ui.nav.SharedMemoRoute
+import com.vknxworks.memoctrl.ui.nav.rememberTabListState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -137,7 +139,7 @@ fun ExploreScreen(model: ExploreModel = viewModel()) {
                 onRefresh = { model.refresh() },
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomClearance.current)) {
+                LazyColumn(state = rememberTabListState(ExploreRoute), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBottomClearance.current)) {
                     itemsIndexed(model.memos, key = { _, m -> m.remoteId }) { i, memo ->
                         if (i >= model.memos.size - 5) LaunchedEffect(model.memos.size) { model.loadMore() }
                         ExploreCard(

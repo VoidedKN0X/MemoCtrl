@@ -2,6 +2,8 @@ package com.vknxworks.memoctrl.ui.tags
 
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.vknxworks.memoctrl.ui.nav.TagsRoute
+import com.vknxworks.memoctrl.ui.nav.rememberTabListState
 import com.vknxworks.memoctrl.ui.theme.PulseRingHero
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +112,7 @@ fun TagsScreen() {
             start?.let { ChronoUnit.DAYS.between(it.atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()).coerceAtLeast(0L) } ?: 0L
         }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomClearance.current)) {
+        LazyColumn(state = rememberTabListState(TagsRoute), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBottomClearance.current)) {
             item(key = "stats") {
                 Column(Modifier.fillMaxWidth().padding(horizontal = Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     // The one big number: how many memos you've written.
