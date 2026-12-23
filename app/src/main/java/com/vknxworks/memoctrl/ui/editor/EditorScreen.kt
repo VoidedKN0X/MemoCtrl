@@ -475,11 +475,13 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Closing a new memo without posting keeps it as a draft for next time.
+    // Closing a new memo without posting keeps it as a draft for next time. Changes to an existing memo are kept
+    // too when another editor opens on top (a share), in case this one doesn't come back.
     DisposableEffect(Unit) {
         onDispose {
-            if (!autosave && usesDraft && initialized && !exiting) {
-                c.keepDraft(accountKey, Draft(text.text, location))
+            if (!autosave && initialized && !exiting) {
+                if (usesDraft) c.keepDraft(accountKey, Draft(text.text, location))
+                else if (editDraftKey != null && hasChanges()) c.keepDraft(editDraftKey, Draft(text.text, location))
             }
         }
     }

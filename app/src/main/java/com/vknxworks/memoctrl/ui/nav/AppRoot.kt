@@ -152,10 +152,7 @@ private fun MainScaffold() {
     LaunchedEffect(pending, backStack != null) {
         val action = pending ?: return@LaunchedEffect
         if (backStack == null) return@LaunchedEffect
-        when (action) {
-            PendingAction.NewMemo -> navigator.navigateNow(EditorRoute())
-            is PendingAction.Share -> navigator.navigateNow(EditorRoute(share = true))
-        }
+        navigator.openEditor(share = action is PendingAction.Share)
         // A share is picked up by the editor itself; everything else is done.
         if (action !is PendingAction.Share) c.pendingAction.value = null
     }

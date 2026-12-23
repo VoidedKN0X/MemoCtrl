@@ -18,6 +18,17 @@ import kotlinx.serialization.Serializable
  */
 @Serializable data class EditorRoute(val id: String? = null, val share: Boolean = false, val text: String? = null)
 
+/**
+ * The editor to open for a share or the "new memo" shortcut while [top] is the editor on screen (null: another page).
+ * It opens on top of an editor that's already open, whose text is there again underneath. Null: nothing to open,
+ * because you're already writing a new memo.
+ */
+fun editorToOpen(share: Boolean, top: EditorRoute?): EditorRoute? = when {
+    share -> EditorRoute(share = true)
+    top == EditorRoute() -> null
+    else -> EditorRoute()
+}
+
 @Serializable data object YouRoute
 @Serializable data object ArchivedRoute
 @Serializable data object AttachmentsRoute

@@ -4,6 +4,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
+import androidx.navigation.toRoute
 import kotlin.reflect.KClass
 
 /** One place that knows where things open. */
@@ -19,9 +20,13 @@ class Navigator(val nav: NavHostController) {
         nav.navigate(route) { launchSingleTop = true }
     }
 
-    /** Opens a screen no matter what is animating: for things another app or a shortcut asked for. */
-    fun navigateNow(route: Any) {
-        nav.navigate(route) { launchSingleTop = true }
+    /**
+     * Opens the editor for something another app or a shortcut asked for, no matter what is animating. Always a page
+     * of its own: reusing an editor that's already open kept its text and lost the share.
+     */
+    fun openEditor(share: Boolean) {
+        val top = nav.currentBackStackEntry?.takeIf { it.destination.hasRoute(EditorRoute::class) }?.toRoute<EditorRoute>()
+        editorToOpen(share, top)?.let { nav.navigate(it) }
     }
 
     /**
