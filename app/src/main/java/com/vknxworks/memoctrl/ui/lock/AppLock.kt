@@ -199,6 +199,7 @@ object AppLock {
         lockCount++
         request = null
         saveBeforeLock?.let { runCatching(it) }
+        KeptPage.current?.locked()
         onLocked()
     }
 
@@ -360,6 +361,7 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 fun AppLockGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val c = context.container
+    val kept = rememberKeptPage(remember { PageSeal(on = { c.vault.enabled }, seal = c.vault::seal, open = c.vault::open) })
     val stored by c.settings.stored.collectAsState(initial = null)
     val settings: AppSettings = stored ?: run {
         LoadingView()
@@ -387,7 +389,8 @@ fun AppLockGate(content: @Composable () -> Unit) {
         }
         vault.enabled && !AppLock.unlocked -> PinLockScreen()
         else -> Box(Modifier.fillMaxSize()) {
-            content()
+            // A share or a shortcut opens its own page instead of the one that was open.
+            kept.Show(fresh = c.pendingAction.value != null, content)
             when (AppLock.request) {
                 PinRequest.ENABLE -> PinSetupScreen(
                     title = stringResource(R.string.lock_choose_title),

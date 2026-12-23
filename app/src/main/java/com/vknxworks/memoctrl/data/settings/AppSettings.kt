@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.data.appDataStore
+import com.vknxworks.memoctrl.data.lock.LockVault
 import com.vknxworks.memoctrl.data.model.MemoLocation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -163,18 +164,40 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     // ---------- Drafts ----------
 
+    /** With the app lock on, drafts are encrypted with its key, like the server logins. Set by the container. */
+    var vault: LockVault? = null
+
     private fun draftKey(accountKey: String) = stringPreferencesKey("draft_" + hash(accountKey))
 
     suspend fun draft(accountKey: String): Draft {
-        val raw = context.appDataStore.data.first()[draftKey(accountKey)] ?: return Draft()
+        val stored = context.appDataStore.data.first()[draftKey(accountKey)] ?: return Draft()
+        val raw = (if (LockVault.isSealed(stored)) vault?.open(stored) else stored) ?: return Draft()
         return runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()
             ?.let { Draft(it.content, it.location) } ?: Draft()
     }
 
-    suspend fun saveDraft(accountKey: String, draft: Draft) {
+    suspend fun saveDraft(accountKey: String, draft: Draft) = storeDraft(accountKey, draftText(draft))
+
+    /** [draft] as it is stored: empty when there's nothing to keep, null when the app is locked already. */
+    fun draftText(draft: Draft): String? {
+        if (draft.content.isEmpty() && draft.location == null) return ""
+        val plain = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location))
+        val v = vault?.takeIf { it.enabled } ?: return plain
+        return v.seal(plain)
+    }
+
+    suspend fun storeDraft(accountKey: String, text: String?) {
+        if (text == null) return
+        context.appDataStore.edit { p -> if (text.isEmpty()) p.remove(draftKey(accountKey)) else p[draftKey(accountKey)] = text }
+    }
+
+    /** The app lock is being turned off: its key goes, so the drafts can't stay encrypted with it. */
+    suspend fun unsealDrafts() {
         context.appDataStore.edit { p ->
-            if (draft.content.isEmpty() && draft.location == null) p.remove(draftKey(accountKey))
-            else p[draftKey(accountKey)] = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location))
+            p.asMap().keys.filter { it.name.startsWith("draft_") }.forEach { k ->
+                val key = stringPreferencesKey(k.name)
+                p[key]?.takeIf(LockVault::isSealed)?.let { vault?.open(it) }?.let { p[key] = it }
+            }
         }
     }
 

@@ -70,7 +70,10 @@ class ExploreModel : ViewModel() {
 
     fun bind(r: MemosRemote) {
         if (remote === r) return
+        // Unlocking opens the same server again: the list stays, and so does your place in it.
+        val again = remote?.host == r.host && memos.isNotEmpty()
         remote = r
+        if (again) return
         refresh(initial = true)
     }
 

@@ -208,9 +208,12 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
 
     var text by rememberSaveable(stateSaver = LimitedTextSaver) { mutableStateOf(TextFieldValue("")) }
     var visibility by rememberSaveable { mutableStateOf(s.account.defaultVisibility) }
-    var location by remember { mutableStateOf<MemoLocation?>(null) }
+    var location by rememberSaveable(stateSaver = LocationSaver) { mutableStateOf<MemoLocation?>(null) }
+    /** The row autosave made for a new memo, so that it isn't made twice when Android ended the app in between. */
+    var autosaveRow by rememberSaveable { mutableStateOf<String?>(null) }
     var initialized by remember { mutableStateOf(false) }
-    var restored by rememberSaveable { mutableStateOf(false) }
+    // Only when the text itself came back too: a very long one doesn't, and is read again.
+    var restored by rememberSaveable(stateSaver = Saver<Boolean, Boolean>(save = { it && text.text.length <= MAX_SAVED_TEXT }, restore = { it })) { mutableStateOf(false) }
     var dirty by remember { mutableStateOf(false) }
     var exiting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -319,8 +322,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     }
 
     fun keepDraft() {
-        val d = Draft(text.text, location)
-        c.appScope.launch { c.settings.saveDraft(accountKey, d) }
+        c.keepDraft(accountKey, Draft(text.text, location))
         close()
     }
 
@@ -331,8 +333,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     DisposableEffect(Unit) {
         val hook = {
             if (!autosave && !exiting && hasChanges()) {
-                val d = Draft(latestText.text, latestLocation)
-                c.appScope.launch { c.settings.saveDraft(editDraftKey ?: accountKey, d) }
+                c.keepDraft(editDraftKey ?: accountKey, Draft(latestText.text, latestLocation))
             }
         }
         AppLock.saveBeforeLock = hook
@@ -385,17 +386,34 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
 
     LaunchedEffect(Unit) {
         tags = runCatching { repo.listTags() }.getOrDefault(emptyList())
-        if (!model.loaded) {
+        if (restored && editDraftKey != null) {
+            // Back after unlocking, with the text as it was: the copy kept for when that fails isn't needed.
+            val unsaved = c.settings.draft(editDraftKey)
+            c.settings.clearDraft(editDraftKey)
+            if (repo.getMemo(memoId)?.takeIf { !it.isDeleted } == null) {
+                // The memo was deleted meanwhile. What you changed can still be saved, as a new memo.
+                if (model.loaded && unsaved.content.isEmpty() && unsaved.location == null) return@LaunchedEffect close()
+                model.loaded = true
+                model.autosaveId = null
+                model.baseline = null
+                model.resources.clear()
+            }
+        }
+        if (!model.loaded || !restored) {
             model.loaded = true
             model.autosaveId = memoId
+            if (memoId == null) autosaveRow?.let { repo.getMemo(it) }?.takeIf { !it.isDeleted }?.let { own ->
+                model.autosaveId = own.identifier
+                model.resources.addAll(own.resources)
+            }
             val row = memoId?.let { repo.getMemo(it) }
             when {
                 row != null -> {
                     model.baseline = row
                     model.resources.clear()
                     model.resources.addAll(row.resources)
-                    location = row.location
                     if (!restored) {
+                        location = row.location
                         text = TextFieldValue(row.content, TextRange(row.content.length))
                         visibility = row.visibility
                         // Changes kept when the app lock closed this editor last time.
@@ -439,6 +457,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         if (untouchedExisting()) return@LaunchedEffect
         dirty = true
         runCatching { model.autosave(repo, text.text, visibility, location) }
+        if (memoId == null) autosaveRow = model.autosaveId
     }
 
     // Leaving the app mid-edit: push autosaved changes now, or keep the draft.
@@ -448,8 +467,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                 if (autosave && dirty) {
                     c.appScope.launch { runCatching { model.flushAutosave(repo, text.text, visibility, location) } }
                 } else if (!autosave && usesDraft) {
-                    val d = Draft(text.text, location)
-                    c.appScope.launch { c.settings.saveDraft(accountKey, d) }
+                    c.keepDraft(accountKey, Draft(text.text, location))
                 }
             }
         }
@@ -461,8 +479,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     DisposableEffect(Unit) {
         onDispose {
             if (!autosave && usesDraft && initialized && !exiting) {
-                val d = Draft(text.text, location)
-                c.appScope.launch { c.settings.saveDraft(accountKey, d) }
+                c.keepDraft(accountKey, Draft(text.text, location))
             }
         }
     }
@@ -698,4 +715,9 @@ private const val MAX_SAVED_TEXT = 100_000
 private val LimitedTextSaver: Saver<TextFieldValue, Any> = Saver(
     save = { value -> if (value.text.length > MAX_SAVED_TEXT) null else with(TextFieldValue.Saver) { save(value) } },
     restore = { saved -> TextFieldValue.Saver.restore(saved) },
+)
+
+private val LocationSaver: Saver<MemoLocation?, Any> = Saver(
+    save = { it?.let { l -> arrayListOf<Any>(l.placeholder, l.latitude, l.longitude) } },
+    restore = { saved -> (saved as? List<*>)?.let { MemoLocation(it[0] as String, it[1] as Double, it[2] as Double) } },
 )

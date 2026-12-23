@@ -86,7 +86,7 @@ class AppContainer(val context: Context) {
     val files = FileStorage(context)
 
     /** The app lock's PIN, fingerprint key and the key that encrypts server logins while locked. */
-    val vault = LockVault(context, "memoctrl")
+    val vault = LockVault(context, "memoctrl").also { settings.vault = it }
     val sessions = SessionManager(context, { http }, db, files, settings, vault, appScope)
 
     /** The server's event stream while the app is open, so changes made elsewhere show up right away. */
@@ -111,6 +111,7 @@ class AppContainer(val context: Context) {
     /** Turns the app lock off (after the PIN was confirmed): logins go back to Keystore-only encryption. */
     suspend fun disableLock(): Unit = withContext(NonCancellable) {
         sessions.unsealTokens()
+        settings.unsealDrafts()
         settings.update { it.copy(appLock = false) }
         vault.disable()
     }
@@ -120,11 +121,18 @@ class AppContainer(val context: Context) {
         // A ZIP export or import of an account that is about to be signed out stops here.
         zipTasks.cancel()
         zipTasks.discardPlan()
+        withContext(Dispatchers.Main) { com.vknxworks.memoctrl.ui.lock.KeptPage.current?.forget() }
         sessions.forgetAllAccounts()
         settings.clearAllDrafts()
         AppLock.markUnlocked()
         settings.update { it.copy(appLock = false) }
         vault.disable()
+    }
+
+    /** Keeps a draft. It is encrypted right here, because the app lock may wipe its key right after. */
+    fun keepDraft(key: String, draft: com.vknxworks.memoctrl.data.settings.Draft) {
+        val text = settings.draftText(draft)
+        appScope.launch { settings.storeDraft(key, text) }
     }
 
     /** Locked: wipe the key from memory and close the session that holds the login. */
