@@ -4,6 +4,19 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.0 (2026-12-23)
+
+Checked before this release was published, with test builds on a Samsung Galaxy S9 and made-up memos: updating from 0.15.5 with the app lock on keeps the memos and a change that was typed but not saved; coming back after unlocking with the PIN to the list, a long memo, Explore, Search and the editor, also when Android had ended the app meanwhile; a share while locked and while a memo was being edited; a memo deleted meanwhile; and turning the lock off with a draft. Not tried: unlocking with a fingerprint, comments and the page of a memo someone shared (they need Memos 0.27 or newer; the test server was a stand-in for 0.21), and tablets.
+
+### Added
+- **After unlocking you're back where you were:** the same page, the same place in it, and what you were typing. While MemoCtrl is locked, nothing of that page is on screen, and what it remembers is encrypted with the app lock's key. After an update it starts on the first page, and a share that came in while it was locked opens the editor.
+
+### Fixed
+- **A share that arrived while a memo was open in the editor was lost.** It now gets an editor of its own, and what you were writing is there again when you close it.
+
+### Security
+- **With the app lock on, drafts and unsaved changes are encrypted with the lock's key.** Until now they were readable in the app's private storage. The memos themselves are stored there as before: only drafts are now encrypted.
+
 ## v0.15.5 (2026-12-23)
 
 Checked before this release was published, with test builds on a Samsung Galaxy S9 and two Memos servers with made-up notes: updating from 0.15.4 with the app lock on keeps the sign-in and the notes, and tapping the active Memos, Explore or Tags tab goes back to the top (Search was too short to scroll). Signing in, comments and signing out were tried on Memos 26.11.3. The message about a kept sign-in was seen with Memos 0.28 behind a stand-in that keeps it every time.
