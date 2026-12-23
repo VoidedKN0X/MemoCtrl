@@ -193,6 +193,7 @@ class SessionManager(
         _accounts.value = list
         // With the app lock on, the login can only be decrypted after unlocking; onUnlocked() continues.
         if (vault.enabled && !vault.isOpen) return@withLock
+        runCatching { renewKeys() }
         activateSaved()
         _ready.value = true
     }
@@ -231,10 +232,25 @@ class SessionManager(
                 // If the app stopped between turning the lock on and sealing the logins, they are still only
                 // Keystore-encrypted: seal them now.
                 runCatching { sealUnsealed() }
+                runCatching { renewKeys() }
                 if (_active.value == null) activateSaved()
                 _ready.value = true
             }
         }
+    }
+
+    /** Moves logins to the newer Keystore key while the old one still opens them. Call with [mutex] held. */
+    private suspend fun renewKeys() {
+        if (_accounts.value.none { KeystoreCrypto.isOld(it.tokenEnc) }) return
+        val list = _accounts.value.map { acc ->
+            if (!KeystoreCrypto.isOld(acc.tokenEnc)) return@map acc
+            // What is inside stays as it is, also when the app lock sealed it.
+            val inner = KeystoreCrypto.decrypt(acc.tokenEnc) ?: return@map acc
+            acc.copy(tokenEnc = KeystoreCrypto.encrypt(inner))
+        }
+        if (list == _accounts.value) return
+        persist(list, context.appDataStore.data.first()[activeKey])
+        _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
     /** With the app lock on, seals any saved login that is still Keystore-only. Call with [mutex] held. */

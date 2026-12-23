@@ -191,6 +191,14 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         context.appDataStore.edit { p -> if (text.isEmpty()) p.remove(draftKey(accountKey)) else p[draftKey(accountKey)] = text }
     }
 
+    /** Drafts encrypted with a key that is gone can't be read by anyone any more. */
+    suspend fun clearSealedDrafts() {
+        context.appDataStore.edit { p ->
+            p.asMap().keys.filter { it.name.startsWith("draft_") }.map { stringPreferencesKey(it.name) }
+                .filter { k -> p[k]?.let(LockVault::isSealed) == true }.forEach { p.remove(it) }
+        }
+    }
+
     /** The app lock is being turned off: its key goes, so the drafts can't stay encrypted with it. */
     suspend fun unsealDrafts() {
         context.appDataStore.edit { p ->

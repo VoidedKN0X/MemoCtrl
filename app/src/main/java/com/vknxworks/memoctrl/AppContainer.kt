@@ -129,6 +129,20 @@ class AppContainer(val context: Context) {
         vault.disable()
     }
 
+    /**
+     * The key behind the PIN can't be used any more and the fingerprint doesn't open the lock either. Unlike "Forgot
+     * PIN?" the memos stay: they aren't encrypted with that key. The logins and drafts were, and can't be read any more.
+     * The lock stays on, so a new PIN is asked for right after.
+     */
+    suspend fun resetLostLock(): Unit = withContext(NonCancellable) {
+        withContext(Dispatchers.Main) { com.vknxworks.memoctrl.ui.lock.KeptPage.current?.forget() }
+        settings.clearSealedDrafts()
+        settings.update { it.copy(appLock = true) }
+        AppLock.markUnlocked()
+        vault.disable()
+        sessions.onUnlocked()
+    }
+
     /** Keeps a draft. It is encrypted right here, because the app lock may wipe its key right after. */
     fun keepDraft(key: String, draft: com.vknxworks.memoctrl.data.settings.Draft) {
         val text = settings.draftText(draft)
