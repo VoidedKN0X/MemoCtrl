@@ -390,7 +390,7 @@ fun AppLockGate(content: @Composable () -> Unit) {
         vault.enabled && !AppLock.unlocked -> PinLockScreen()
         else -> Box(Modifier.fillMaxSize()) {
             // A share or a shortcut opens its own page instead of the one that was open.
-            kept.Show(fresh = c.pendingAction.value != null, content)
+            kept.Show(fresh = c.inbox.pending.value != null, content)
             when (AppLock.request) {
                 PinRequest.ENABLE -> PinSetupScreen(
                     title = stringResource(R.string.lock_choose_title),

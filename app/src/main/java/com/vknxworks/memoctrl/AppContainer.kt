@@ -154,7 +154,7 @@ class AppContainer(val context: Context) {
     val zipTasks by lazy { com.vknxworks.memoctrl.ui.settings.MemoZipTasks(context, appScope) }
 
     /** Set by MainActivity for share sheets and shortcuts; the main screen consumes it. */
-    val pendingAction = MutableStateFlow<PendingAction?>(null)
+    val inbox = ActionInbox()
 
     /** Set when a server still accepts the app's access token after signing out there; the app says so once. */
     val tokenKept = MutableStateFlow(false)

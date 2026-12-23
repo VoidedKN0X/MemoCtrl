@@ -95,7 +95,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vknxworks.memoctrl.AppContainer
-import com.vknxworks.memoctrl.PendingAction
 import com.vknxworks.memoctrl.container
 import com.vknxworks.memoctrl.data.model.MemoEntity
 import com.vknxworks.memoctrl.data.model.MemoLocation
@@ -429,8 +428,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                     }
                 }
                 fromShare -> {
-                    val share = c.pendingAction.value as? PendingAction.Share
-                    c.pendingAction.value = null
+                    val share = c.inbox.takeShare()
                     if (share != null && !restored) {
                         text = TextFieldValue(share.text, TextRange(share.text.length))
                         uploadAll(share.images)

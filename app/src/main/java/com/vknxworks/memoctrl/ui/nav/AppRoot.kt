@@ -148,13 +148,11 @@ private fun MainScaffold() {
     }
 
     // Shares from other apps and launcher shortcuts.
-    val pending by c.pendingAction.collectAsStateWithLifecycle()
+    val pending by c.inbox.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pending, backStack != null) {
         val action = pending ?: return@LaunchedEffect
         if (backStack == null) return@LaunchedEffect
-        navigator.openEditor(share = action is PendingAction.Share)
-        // A share is picked up by the editor itself; everything else is done.
-        if (action !is PendingAction.Share) c.pendingAction.value = null
+        if (c.inbox.take(action)) navigator.openEditor(share = action is PendingAction.Share)
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {

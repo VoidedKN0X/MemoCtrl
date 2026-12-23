@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         intent ?: return
         // Another app can send anything: a broken extra must not crash MemoCtrl, it's just ignored.
         val action = runCatching { parseIntent(intent) }.getOrNull()
-        if (action != null) container.pendingAction.value = action
+        if (action != null) container.inbox.pending.value = action
     }
 
     private fun parseIntent(intent: Intent): PendingAction? =
