@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -581,6 +582,16 @@ class MemosV1(
 
     override suspend fun revokeToken(tokenId: String) {
         routed { http.fetchText(request(apiRoot().addPathSegments(tokenId).build()).delete().build()) }
+        // Memos up to 0.29 notes after every request when its token was last used, and that brings back a token
+        // that has just revoked itself, though the server said it was gone. So look.
+        delay(REVOKE_CHECK_MS)
+        val stillWorks = try {
+            me()
+            true
+        } catch (e: ApiException) {
+            false
+        }
+        if (stillWorks) throw TokenKeptException()
     }
 
     // ---------- Comments, reactions, links between memos, saved views, link previews, live updates ----------
@@ -902,6 +913,9 @@ class MemosV1(
 
     companion object {
         private const val PAGE_SIZE = 200
+
+        /** Long enough for an older server to have written down that the token was used. */
+        private const val REVOKE_CHECK_MS = 400L
 
         /** Comments, reactions and relations of one memo are read up to this many. */
         private const val MAX_LISTED = 1000

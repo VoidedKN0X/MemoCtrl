@@ -53,7 +53,7 @@ Part of the [Ctrl series](#the-ctrl-series) by VKNXWorks.
 ## Requirements
 
 - Android 15 or newer, on a 64-bit ARM phone (nearly every phone from the last several years)
-- A Memos server: Memos 0.21, or Memos 0.27 to 0.31 (newer versions ask before you continue). Or none at all, with **Use without a server**
+- A Memos server: Memos 0.21, or Memos 0.27 to 26.11 (newer versions ask before you continue). Or none at all, with **Use without a server**
 - **Google-free and de-Googled:** no Google Play services, Firebase or other Google services, and the app never contacts Google. It works the same on de-Googled phones (GrapheneOS, CalyxOS, /e/OS, LineageOS without Google apps).
 
 ## Install

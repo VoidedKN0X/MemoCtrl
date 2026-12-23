@@ -148,6 +148,14 @@ class AppContainer(val context: Context) {
     /** Set by MainActivity for share sheets and shortcuts; the main screen consumes it. */
     val pendingAction = MutableStateFlow<PendingAction?>(null)
 
+    /** Set when a server still accepts the app's access token after signing out there; the app says so once. */
+    val tokenKept = MutableStateFlow(false)
+
+    /** Signs out of [key]; goes on when the screen that asked is gone. */
+    fun signOut(key: String) {
+        appScope.launch { if (sessions.signOut(key)) tokenKept.value = true }
+    }
+
     init {
         // Photos taken for a memo and attachments opened in another app are copies in the cache; the
         // memo keeps its own. Clear the ones older than a day.

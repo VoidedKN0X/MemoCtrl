@@ -241,7 +241,7 @@
     <string name="signin_certificate_using">Using \"%1$s\"</string>
     <string name="signin_certificate_hint">Only if your server\'s proxy asks for one</string>
     <string name="signin_button">Sign in</string>
-    <string name="signin_footer">The access token is stored encrypted on this phone and is only sent to your server. MemoCtrl works with Memos 0.21 and 0.27 to 0.31.</string>
+    <string name="signin_footer">The access token is stored encrypted on this phone and is only sent to your server. MemoCtrl works with Memos 0.21 and 0.27 to 26.11.</string>
 
     <!-- Editor -->
     <string name="editor_add_file_failed">Couldn\'t add the file: %1$s</string>
@@ -357,7 +357,7 @@
     <string name="error_not_memos">Unexpected answer from the server. Is this a Memos server?</string>
     <string name="error_https_fallback">Couldn\'t connect securely (HTTPS). The server may only support plain HTTP.</string>
     <string name="error_newer_server">This server runs Memos %1$s, newer than MemoCtrl was made for (%2$s). Most things should work, but a newer version can change how memos are stored.</string>
-    <string name="supported_versions">Memos 0.21 and Memos 0.27 to 0.31</string>
+    <string name="supported_versions">Memos 0.21 and Memos 0.27 to 26.11</string>
     <string name="error_unlock_first">Unlock MemoCtrl first.</string>
     <string name="error_not_memos_server">This doesn\'t look like a Memos server.</string>
     <string name="error_bad_address">That isn\'t a valid server address.</string>
@@ -484,4 +484,6 @@
     <string name="egg_42">…the answer to life, the universe and everything 🌌</string>
     <string name="error_http_public">Plain HTTP is only for servers on your own network or VPN. %1$s is on the internet: use https:// instead.</string>
     <string name="not_encrypted_public">Not encrypted, over the internet: anyone on the way can read your memos and token. Switch the server to HTTPS.</string>
+    <string name="signed_out_token_kept_title">Signed out on this phone</string>
+    <string name="signed_out_token_kept">Your server kept MemoCtrl\'s access token. To end it, delete it on your server\'s website, in the settings of your account.</string>
 </resources>

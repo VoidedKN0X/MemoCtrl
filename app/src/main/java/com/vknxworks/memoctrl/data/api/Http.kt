@@ -41,6 +41,9 @@ class ApiException(message: String, val status: Int = 0, val generic: Boolean = 
     val isUnauthorized: Boolean get() = status == 401 || status == 403
 }
 
+/** Signing out asked the server to end the app's access token, it said it did, and it still accepts it. */
+class TokenKeptException : IOException("token kept")
+
 /** The saved access token no longer works. The user has to sign in again with a new one. */
 class AccessTokenInvalidException :
     IOException(str(R.string.error_token_expired))

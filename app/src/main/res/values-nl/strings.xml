@@ -212,7 +212,7 @@
     <string name="signin_certificate_using">\"%1$s\" wordt gebruikt</string>
     <string name="signin_certificate_hint">Alleen als de proxy van je server erom vraagt</string>
     <string name="signin_button">Aanmelden</string>
-    <string name="signin_footer">Het toegangstoken wordt versleuteld op deze telefoon bewaard en alleen naar je server gestuurd. MemoCtrl werkt met Memos 0.21 en 0.27 tot 0.31.</string>
+    <string name="signin_footer">Het toegangstoken wordt versleuteld op deze telefoon bewaard en alleen naar je server gestuurd. MemoCtrl werkt met Memos 0.21 en 0.27 tot 26.11.</string>
     <string name="editor_add_file_failed">Het bestand kon niet worden toegevoegd: %1$s</string>
     <string name="editor_no_camera">Geen camera-app gevonden</string>
     <string name="editor_restored">Je niet-opgeslagen wijzigingen zijn teruggezet</string>
@@ -292,7 +292,7 @@
     <string name="error_not_memos">Onverwacht antwoord van de server. Is dit een Memos-server?</string>
     <string name="error_https_fallback">Veilig verbinden (HTTPS) lukte niet. Misschien ondersteunt de server alleen gewone HTTP.</string>
     <string name="error_newer_server">Op deze server draait Memos %1$s, nieuwer dan waarvoor MemoCtrl gemaakt is (%2$s). Het meeste zou moeten werken, maar een nieuwere versie kan veranderen hoe memo\'s worden bewaard.</string>
-    <string name="supported_versions">Memos 0.21 en Memos 0.27 tot 0.31</string>
+    <string name="supported_versions">Memos 0.21 en Memos 0.27 tot 26.11</string>
     <string name="error_unlock_first">Ontgrendel eerst MemoCtrl.</string>
     <string name="error_not_memos_server">Dit lijkt geen Memos-server te zijn.</string>
     <string name="error_bad_address">Dat is geen geldig serveradres.</string>
@@ -579,4 +579,6 @@
     <string name="egg_42">…het antwoord op het leven, het universum en alles 🌌</string>
     <string name="error_http_public">Gewone HTTP is alleen voor servers op je eigen netwerk of VPN. %1$s staat op het internet: gebruik https://.</string>
     <string name="not_encrypted_public">Niet versleuteld, over het internet: iedereen onderweg kan je memo\'s en token lezen. Zet de server op HTTPS.</string>
+    <string name="signed_out_token_kept_title">Afgemeld op deze telefoon</string>
+    <string name="signed_out_token_kept">Je server heeft het toegangstoken van MemoCtrl bewaard. Verwijder het op de website van je server, in de instellingen van je account, om het te beëindigen.</string>
 </resources>

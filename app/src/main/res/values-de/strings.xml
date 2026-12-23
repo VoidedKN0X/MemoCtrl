@@ -222,7 +222,7 @@
     <string name="signin_certificate_using">Verwendet „%1$s“</string>
     <string name="signin_certificate_hint">Nur wenn der Proxy deines Servers eines verlangt</string>
     <string name="signin_button">Anmelden</string>
-    <string name="signin_footer">Das Zugriffstoken wird verschlüsselt auf diesem Telefon gespeichert und nur an deinen Server gesendet. MemoCtrl funktioniert mit Memos 0.21 und 0.27 bis 0.31.</string>
+    <string name="signin_footer">Das Zugriffstoken wird verschlüsselt auf diesem Telefon gespeichert und nur an deinen Server gesendet. MemoCtrl funktioniert mit Memos 0.21 und 0.27 bis 26.11.</string>
     <string name="editor_add_file_failed">Datei konnte nicht hinzugefügt werden: %1$s</string>
     <string name="editor_no_camera">Keine Kamera-App gefunden</string>
     <string name="editor_restored">Deine nicht gespeicherten Änderungen wurden wiederhergestellt</string>
@@ -328,7 +328,7 @@
     <string name="error_not_memos">Unerwartete Antwort vom Server. Ist das ein Memos-Server?</string>
     <string name="error_https_fallback">Keine sichere Verbindung (HTTPS) möglich. Der Server unterstützt vielleicht nur einfaches HTTP.</string>
     <string name="error_newer_server">Auf diesem Server läuft Memos %1$s, neuer als die Version, für die MemoCtrl gemacht wurde (%2$s). Das meiste sollte funktionieren, aber eine neuere Version kann ändern, wie Memos gespeichert werden.</string>
-    <string name="supported_versions">Memos 0.21 und Memos 0.27 bis 0.31</string>
+    <string name="supported_versions">Memos 0.21 und Memos 0.27 bis 26.11</string>
     <string name="error_unlock_first">Entsperre zuerst MemoCtrl.</string>
     <string name="error_not_memos_server">Das sieht nicht nach einem Memos-Server aus.</string>
     <string name="error_bad_address">Das ist keine gültige Serveradresse.</string>
@@ -589,4 +589,6 @@
     <string name="egg_42">…die Antwort auf die Frage nach dem Leben, dem Universum und dem ganzen Rest 🌌</string>
     <string name="error_http_public">Einfaches HTTP ist nur für Server in deinem eigenen Netzwerk oder VPN. %1$s liegt im Internet: nutze https://.</string>
     <string name="not_encrypted_public">Unverschlüsselt über das Internet: Jeder auf dem Weg kann deine Memos und dein Token lesen. Stelle den Server auf HTTPS um.</string>
+    <string name="signed_out_token_kept_title">Auf diesem Telefon abgemeldet</string>
+    <string name="signed_out_token_kept">Dein Server hat das Zugriffstoken von MemoCtrl behalten. Um es zu beenden, lösche es auf der Website deines Servers in den Einstellungen deines Kontos.</string>
 </resources>

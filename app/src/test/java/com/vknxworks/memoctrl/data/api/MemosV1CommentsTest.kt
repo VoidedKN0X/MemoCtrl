@@ -106,4 +106,19 @@ class MemosV1CommentsTest {
         val error = runCatching { api.listComments("memos/nope") }.exceptionOrNull()
         assertTrue(error is ApiException && error.status == 404)
     }
+
+    @Test fun `a server that keeps the ended token is noticed`() = runBlocking {
+        for (kept in listOf(true, false)) {
+            val api = MemosV1("http://revoke-$kept.test", client { c ->
+                when {
+                    c.method == "DELETE" -> 200 to "{}"
+                    c.path == "/api/v1/auth/me" && kept -> 200 to """{"user":{"name":"users/alex","username":"alex"}}"""
+                    else -> 401 to """{"message":"unauthenticated"}"""
+                }
+            }, "token", "users/alex", versionHint = "0.28.0")
+            val end = runCatching { api.revokeToken("users/alex/personalAccessTokens/t1") }
+            assertEquals(kept, end.exceptionOrNull() is TokenKeptException)
+            assertEquals(!kept, end.isSuccess)
+        }
+    }
 }

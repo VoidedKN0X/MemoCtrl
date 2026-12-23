@@ -234,7 +234,7 @@ fun YouScreen() {
             onDismiss = { confirmSignOut = false },
         ) {
             confirmSignOut = false
-            c.appScope.launch { c.sessions.signOut(acc.key) }
+            c.signOut(acc.key)
         } else ConfirmDialog(
             stringResource(R.string.sign_out_title, acc.serverName),
             if (status.unsyncedCount > 0) pluralStringResource(R.plurals.sign_out_unsynced, status.unsyncedCount, status.unsyncedCount)
@@ -243,7 +243,7 @@ fun YouScreen() {
             onDismiss = { confirmSignOut = false },
         ) {
             confirmSignOut = false
-            c.appScope.launch { c.sessions.signOut(acc.key) }
+            c.signOut(acc.key)
         }
     }
 }

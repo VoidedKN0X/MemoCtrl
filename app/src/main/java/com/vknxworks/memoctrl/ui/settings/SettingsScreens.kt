@@ -377,7 +377,7 @@ fun AccountsScreen() {
             onDismiss = { removing = null },
         ) {
             removing = null
-            c.appScope.launch { c.sessions.signOut(key) }
+            c.signOut(key)
         }
     }
 }

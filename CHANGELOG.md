@@ -4,6 +4,15 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.15.5 (2026-12-23)
+
+Checked before this release was published, with test builds on a Samsung Galaxy S9 and two Memos servers with made-up notes: updating from 0.15.4 with the app lock on keeps the sign-in and the notes, and tapping the active Memos, Explore or Tags tab goes back to the top (Search was too short to scroll). Signing in, comments and signing out were tried on Memos 26.11.3. The message about a kept sign-in was seen with Memos 0.28 behind a stand-in that keeps it every time.
+
+### Fixed
+- **Tap the tab you're on to go back to the top** of its page, in the bar at the bottom and in the side rail in landscape. Until now that did nothing.
+- **Signing out says so when your server keeps the sign-in.** Some Memos versions before 0.30 can go on accepting MemoCtrl's access token after it was ended. MemoCtrl now checks, and tells you to delete it on your server's website.
+- **Memos 26.10 and 26.11 no longer give the "newer server" question.** They were already working; MemoCtrl now counts them as supported.
+
 ## v0.15.4 (2026-12-21)
 
 No change to the app itself.

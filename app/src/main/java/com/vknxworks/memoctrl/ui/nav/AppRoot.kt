@@ -75,6 +75,7 @@ import com.vknxworks.memoctrl.ui.memos.MemoDetailScreen
 import com.vknxworks.memoctrl.ui.memos.MemosScreen
 import com.vknxworks.memoctrl.ui.memos.SharedMemoScreen
 import com.vknxworks.memoctrl.ui.memos.TagMemosScreen
+import com.vknxworks.memoctrl.ui.components.InfoDialog
 import com.vknxworks.memoctrl.ui.more.CalendarScreen
 import com.vknxworks.memoctrl.ui.more.PlacesScreen
 import com.vknxworks.memoctrl.ui.more.ViewMemosScreen
@@ -104,6 +105,10 @@ fun AppRoot() {
                 LaunchedEffect(Unit) { c.syncInBackground() }
                 MainScaffold()
             }
+        }
+        val tokenKept by c.tokenKept.collectAsStateWithLifecycle()
+        if (tokenKept) {
+            InfoDialog(stringResource(R.string.signed_out_token_kept_title), stringResource(R.string.signed_out_token_kept)) { c.tokenKept.value = false }
         }
     }
 }

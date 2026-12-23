@@ -9,6 +9,7 @@ import com.vknxworks.memoctrl.data.api.LocalRemote
 import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.api.MemosV0
 import com.vknxworks.memoctrl.data.api.MemosV1
+import com.vknxworks.memoctrl.data.api.TokenKeptException
 import com.vknxworks.memoctrl.data.appDataStore
 import com.vknxworks.memoctrl.data.db.MemoDatabase
 import com.vknxworks.memoctrl.data.files.FileStorage
@@ -112,13 +113,14 @@ object VersionPolicy {
     fun supportedText(): String = str(R.string.supported_versions)
     private val V0_MIN = listOf(0, 21, 0)
     private val V1_MIN = listOf(0, 27, 0)
-    private val V1_MAX = listOf(0, 31, 0)
+    /** Every release of this month's series, not a later month. */
+    private val V1_MAX = listOf(26, 11)
 
     enum class Verdict { SUPPORTED, TOO_OLD, NEWER }
 
     /** "v0.31.0" or "26.10-rc.1" to [0, 31, 0] / [26, 10, 0]; null when it isn't a version. */
     fun parse(version: String): List<Int>? {
-        val parts = version.trim().removePrefix("v").split('.', '-', '+')
+        val parts = version.trim().removePrefix("v").substringBefore('-').substringBefore('+').split('.')
         val nums = parts.take(3).map { it.toIntOrNull() ?: return null }
         if (nums.isEmpty()) return null
         return nums + List(3 - nums.size) { 0 }
@@ -137,7 +139,7 @@ object VersionPolicy {
             ServerApi.V1 -> when {
                 v == null -> Verdict.NEWER
                 compare(v, V1_MIN) < 0 -> Verdict.TOO_OLD
-                compare(v, V1_MAX) > 0 -> Verdict.NEWER
+                compare(v.take(2) + 0, V1_MAX + 0) > 0 -> Verdict.NEWER
                 else -> Verdict.SUPPORTED
             }
             ServerApi.LOCAL -> Verdict.SUPPORTED
@@ -526,13 +528,23 @@ class SessionManager(
     /**
      * Signs out of [key] and deletes everything kept on the phone for it: memos, attachments, draft.
      * A token the app made at password sign-in is revoked on the server too (when it can be reached).
+     * True when the server still accepts that token afterwards (see [MemosV1.revokeToken]), so it can be said.
      */
-    suspend fun signOut(key: String) = mutex.withLock {
+    suspend fun signOut(key: String): Boolean = mutex.withLock {
+        var kept = false
         _accounts.value.firstOrNull { it.key == key }?.let { acc ->
             val id = acc.tokenId ?: return@let
             val token = tokenOf(acc) ?: return@let
             kotlinx.coroutines.withTimeoutOrNull(5_000) {
-                runCatching { clientFor(acc.api, acc.host, token, acc.remoteIdentifier, acc.serverVersion).revokeToken(id) }
+                try {
+                    clientFor(acc.api, acc.host, token, acc.remoteIdentifier, acc.serverVersion).revokeToken(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: TokenKeptException) {
+                    kept = true
+                } catch (_: Exception) {
+                    // The server can't be reached or refuses: signing out on the phone goes on.
+                }
             }
         }
         val remaining = _accounts.value.filterNot { it.key == key }
@@ -546,6 +558,7 @@ class SessionManager(
         db.deleteAccount(key)
         files.deleteAccountFiles(key)
         settings.clearDraft(key)
+        kept
     }
 
     /** Remembers that the user chose to sync with a server version newer than the app knows. */
