@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -448,6 +449,8 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         runCatching { focus.requestFocus() }
     }
 
+    KeepTypingWhenTurned(focus)
+
     // Autosave: every change is written (the newest one waits for the previous write).
     LaunchedEffect(initialized, autosave, text.text, visibility, location, model.resources.size) {
         if (!initialized || !autosave || exiting) return@LaunchedEffect
@@ -721,3 +724,30 @@ private val LocationSaver: Saver<MemoLocation?, Any> = Saver(
     save = { it?.let { l -> arrayListOf<Any>(l.placeholder, l.latitude, l.longitude) } },
     restore = { saved -> (saved as? List<*>)?.let { MemoLocation(it[0] as String, it[1] as Double, it[2] as Double) } },
 )
+
+/** Turning the phone moves the page to the other layout, and that closes the keyboard: if it was open, it opens again. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun KeepTypingWhenTurned(focus: FocusRequester) {
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val open = androidx.compose.foundation.layout.WindowInsets.isImeVisible
+    val turned = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+    var before by remember { mutableStateOf(turned) }
+    // Stays true for a moment after the keyboard closes: at a turn it closes first.
+    var typing by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (!open) delay(1_000)
+        typing = open
+    }
+    LaunchedEffect(turned) {
+        if (turned == before) return@LaunchedEffect
+        before = turned
+        if (!typing) return@LaunchedEffect
+        delay(300)
+        // The text box still counts as focused, but no longer gets what is typed: it has to be focused anew.
+        focusManager.clearFocus(force = true)
+        runCatching { focus.requestFocus() }
+        keyboard?.show()
+    }
+}

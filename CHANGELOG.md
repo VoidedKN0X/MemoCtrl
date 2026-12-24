@@ -6,10 +6,10 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.16.2 (2026-12-24)
 
-Not checked on a phone yet.
+Checked before this release was published, on a Samsung Galaxy S9 with made-up memos and a stand-in server for Memos 0.21: text shared from another app, a new memo and a changed one, with Autosave off and on, turned on the side and back halfway through writing.
 
 ### Fixed
-- **Turning the phone keeps what you're writing.** The editor started again when the phone was turned on its side or back. Text shared from another app was gone then, unless Autosave was on; with Autosave on, a new memo went on in an empty editor, and typing on made a second memo. The cursor and who can see a new memo were forgotten too. Now the page simply stays.
+- **Turning the phone keeps what you're writing.** The editor started again when the phone was turned on its side or back. Text shared from another app was gone then, unless Autosave was on; with Autosave on, a new memo went on in an empty editor, and typing on made a second memo. The cursor and who can see a new memo were forgotten too. Now the page simply stays, and so does the keyboard.
 
 ## v0.16.1 (2026-12-24)
 
