@@ -1,6 +1,7 @@
 package com.vknxworks.memoctrl.data.lock
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -63,11 +64,11 @@ class LockVault(context: Context, private val aliasPrefix: String) {
     fun setUp(pin: String) {
         require(pin.length in PIN_MIN..PIN_MAX && pin.all(Char::isDigit))
         close()
-        deleteKey(bioAlias)
         val key = ByteArray(32).also(random::nextBytes)
-        storePin(pin, key)
-        prefs.edit().remove(K_BIO_WRAPPED).remove(K_FAILED).remove(K_LOCKOUT_REMAINING)
-            .remove(K_LOCKOUT_BASE).remove(K_LOCKOUT_BOOT).commit()
+        // Maybe over a lock that was reset. One write puts the new PIN in the place of everything that opened the old
+        // one: a fingerprint copy left behind would open the lock with the old vault key.
+        pinKeeper.store(pin, key, newLock = true)
+        deleteKey(bioAlias)
         _bio = false
         _enabled = true
         vaultKey.set(key)
@@ -92,16 +93,8 @@ class LockVault(context: Context, private val aliasPrefix: String) {
      */
     private fun storePin(pin: String, key: ByteArray) = pinKeeper.store(pin, key)
 
-    private fun savePin(sealed: PinSeal.Sealed, length: Int) {
-        val saved = prefs.edit()
-            .putString(K_PIN_SALT, b64(sealed.salt))
-            .putString(K_PIN_WRAPPED, b64(sealed.wrapped))
-            .putInt(K_PIN_LENGTH, length)
-            .putString(K_PEPPER, sealed.keyName)
-            .putString(K_PEPPER_CHECK, b64(sealed.check))
-            .remove(K_PEPPER_BUSY_AT).remove(K_PEPPER_BUSY_BOOT)
-            .commit()
-        check(saved) { "PIN not saved" }
+    private fun savePin(sealed: PinSeal.Sealed, length: Int, newLock: Boolean) {
+        check(writePin(prefs, sealed, length, newLock, ::b64)) { "PIN not saved" }
         replacedKeySeen = false
         pinKeyLost = false
     }
@@ -417,6 +410,19 @@ class LockVault(context: Context, private val aliasPrefix: String) {
     private fun unb64(s: String): ByteArray = Base64.decode(s, Base64.NO_WRAP)
 
     companion object {
+        /** The one write that switches to a new PIN. With [newLock] the fingerprint copy, the wrong tries and the waits go in it. */
+        internal fun writePin(prefs: SharedPreferences, sealed: PinSeal.Sealed, length: Int, newLock: Boolean, text: (ByteArray) -> String): Boolean {
+            val edit = prefs.edit()
+                .putString(K_PIN_SALT, text(sealed.salt))
+                .putString(K_PIN_WRAPPED, text(sealed.wrapped))
+                .putInt(K_PIN_LENGTH, length)
+                .putString(K_PEPPER, sealed.keyName)
+                .putString(K_PEPPER_CHECK, text(sealed.check))
+                .remove(K_PEPPER_BUSY_AT).remove(K_PEPPER_BUSY_BOOT)
+            if (newLock) for (old in listOf(K_BIO_WRAPPED, K_FAILED, K_LOCKOUT_REMAINING, K_LOCKOUT_BASE, K_LOCKOUT_BOOT)) edit.remove(old)
+            return edit.commit()
+        }
+
         const val PIN_MIN = 6
         const val PIN_MAX = 12
         const val SEALED_PREFIX = "vault1:"

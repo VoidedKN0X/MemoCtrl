@@ -180,18 +180,21 @@ class SavedPin(val keyName: String, val salt: ByteArray?, val wrapped: ByteArray
 class PinKeeper(
     private val seal: PinSeal,
     private val load: () -> SavedPin,
-    /** Switches over to the new copy in one write, or throws. */
-    private val save: (sealed: PinSeal.Sealed, length: Int) -> Unit,
+    /** Switches over to the new copy in one write, or throws. With newLock that write also ends all of the old lock. */
+    private val save: (sealed: PinSeal.Sealed, length: Int, newLock: Boolean) -> Unit,
     /** Deletes the hardware keys that aren't used any more. */
     private val cleanUp: (keep: String) -> Unit,
 ) {
     @Synchronized
     fun <T> alone(block: () -> T): T = block()
 
-    /** What was saved before stays until the new copy has been opened again; the old hardware key goes last. */
-    fun store(pin: String, key: ByteArray) = alone {
+    /**
+     * What was saved before stays until the new copy has been opened again; the old hardware key goes last. [newLock]:
+     * [key] is another vault key than before, so nothing that still opens the old one may stay behind.
+     */
+    fun store(pin: String, key: ByteArray, newLock: Boolean = false) = alone {
         val sealed = seal.seal(pin, key)
-        save(sealed, pin.length)
+        save(sealed, pin.length, newLock)
         cleanUp(sealed.keyName)
     }
 

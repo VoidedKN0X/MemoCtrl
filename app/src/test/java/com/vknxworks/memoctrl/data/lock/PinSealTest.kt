@@ -181,7 +181,7 @@ class PinSealTest {
                 Thread.sleep(1)
                 SavedPin(n, salt, wrapped, check)
             },
-            save = { s, _ ->
+            save = { s, _, _ ->
                 name = s.keyName
                 Thread.sleep(2)
                 salt = s.salt
@@ -219,5 +219,63 @@ class PinSealTest {
         change.join()
         assertNull(memory.use { it })
         assertArrayEquals(vaultKey, (open("314159", s!!) as Opened.Ok).key)
+    }
+
+    /** SharedPreferences in memory that counts its writes. */
+    private class FakePrefs(val map: MutableMap<String, Any?>) : android.content.SharedPreferences {
+        var writes = 0
+        override fun getAll() = map
+        override fun getString(k: String, d: String?) = map[k] as String? ?: d
+        override fun getStringSet(k: String, d: MutableSet<String>?) = d
+        override fun getInt(k: String, d: Int) = map[k] as Int? ?: d
+        override fun getLong(k: String, d: Long) = map[k] as Long? ?: d
+        override fun getFloat(k: String, d: Float) = d
+        override fun getBoolean(k: String, d: Boolean) = d
+        override fun contains(k: String) = k in map
+        override fun registerOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(l: android.content.SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun edit() = object : android.content.SharedPreferences.Editor {
+            val next = map.toMutableMap()
+            private fun put(k: String, v: Any?) = apply { next[k] = v }
+            override fun putString(k: String, v: String?) = put(k, v)
+            override fun putStringSet(k: String, v: MutableSet<String>?) = put(k, v)
+            override fun putInt(k: String, v: Int) = put(k, v)
+            override fun putLong(k: String, v: Long) = put(k, v)
+            override fun putFloat(k: String, v: Float) = put(k, v)
+            override fun putBoolean(k: String, v: Boolean) = put(k, v)
+            override fun remove(k: String) = apply { next.remove(k) }
+            override fun clear() = apply { next.clear() }
+            override fun commit(): Boolean {
+                writes++
+                map.clear()
+                map.putAll(next)
+                return true
+            }
+            override fun apply() { commit() }
+        }
+    }
+
+    private class Killed : RuntimeException()
+
+    /** Ended right after the first write: nothing that opened the old lock is left, and the new PIN opens the new key. */
+    @Test
+    fun aNewLockOverAnOldOneIsOneWrite() {
+        fun text(b: ByteArray) = java.util.Base64.getEncoder().encodeToString(b)
+        val old = mapOf("bio_wrapped_key" to "old", "pin_failed" to 7, "lockout_remaining" to 600_000L, "lockout_base_elapsed" to 5L, "lockout_boot" to 3, "other" to "stays")
+        for (newLock in listOf(true, false)) {
+            val prefs = FakePrefs(old.toMutableMap())
+            var saved: PinSeal.Sealed? = null
+            val keeper = PinKeeper(
+                seal,
+                load = { error("not asked") },
+                save = { s, n, fresh -> saved = s; check(LockVault.writePin(prefs, s, n, fresh, ::text)) },
+                cleanUp = { throw Killed() },
+            )
+            assertThrows(Killed::class.java) { keeper.store("258036", vaultKey, newLock) }
+            assertEquals(1, prefs.writes)
+            assertEquals(if (newLock) mapOf("other" to "stays") else old, prefs.map.filterKeys { it in old })
+            assertEquals(text(saved!!.wrapped), prefs.map["pin_wrapped_key"])
+            assertArrayEquals(vaultKey, (open("258036", saved!!) as Opened.Ok).key)
+        }
     }
 }
