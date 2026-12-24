@@ -160,6 +160,8 @@ private fun MainScaffold() {
     CompositionLocalProvider(LocalNavigator provides navigator) {
         val lost = c.sessions.active.collectAsStateWithLifecycle().value?.loginLost == true
         if (lost && !c.loginLostSaid.collectAsStateWithLifecycle().value) LoginLostDialog { c.loginLostSaid.value = true }
+        // One navigation host for both layouts: turning the phone keeps the page you were on, with what you typed.
+        val host = remember(navController) { androidx.compose.runtime.movableContentOf { AppNavHost(navController) } }
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pulseGlow(LocalCtrlColors.current.isDark).windowInsetsPadding(sideInsets())) {
             if (maxWidth >= 600.dp) {
                 // Tablets and unfolded foldables: a side rail.
@@ -187,10 +189,10 @@ private fun MainScaffold() {
                         }
                         Spacer(Modifier.weight(1f))
                     }
-                    Box(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding()) { AppNavHost(navController) }
+                    Box(Modifier.weight(1f).fillMaxHeight().navigationBarsPadding()) { host() }
                 }
             } else {
-                PhoneLayout(navController, tabs, showTabs = selectedIndex >= 0, selectedIndex = selectedIndex, onSelect = ::selectTab)
+                PhoneLayout(host, tabs, showTabs = selectedIndex >= 0, selectedIndex = selectedIndex, onSelect = ::selectTab)
             }
             PulseStatusBar(LocalCtrlColors.current.isDark)
         }
@@ -203,7 +205,7 @@ private fun MainScaffold() {
  */
 @Composable
 private fun PhoneLayout(
-    navController: NavHostController,
+    host: @Composable () -> Unit,
     tabs: List<TopDest>,
     showTabs: Boolean,
     selectedIndex: Int,
@@ -218,7 +220,7 @@ private fun PhoneLayout(
         Box(Modifier.fillMaxSize()) {
             // Pushed screens stop above the navigation bar; the tabs scroll under the floating bar.
             Box(Modifier.fillMaxSize().then(if (showTabs) Modifier else Modifier.navigationBarsPadding())) {
-                AppNavHost(navController)
+                host()
             }
             Column(
                 Modifier
