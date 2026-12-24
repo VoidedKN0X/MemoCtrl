@@ -4,6 +4,13 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.2 (2026-12-24)
+
+Not checked on a phone yet.
+
+### Fixed
+- **Turning the phone keeps what you're writing.** The editor started again when the phone was turned on its side or back. Text shared from another app was gone then, unless Autosave was on; with Autosave on, a new memo went on in an empty editor, and typing on made a second memo. The cursor and who can see a new memo were forgotten too. Now the page simply stays.
+
 ## v0.16.1 (2026-12-24)
 
 Checked before this release was published, with test builds on a Samsung Galaxy S9, made-up memos and a made-up failure of the secure key: updating from 0.15.5 and 0.16.0 with the lock on; the key failing at every use, or always busy until the phone restarts; ending the app while a new PIN was being saved, before and after the switch; typing wrong PINs; the reset, ended halfway; a saved login that can't be opened, with an unsent memo, an unsent edit and a memo that is only on the phone, then signing in again to a stand-in server for Memos 0.21; and the new pages in four languages, light and dark, with large text and with the phone on its side. The server login was only tested with a stand-in for Memos 0.21, not with a real server or a newer version. **Nothing of this was seen on a phone with a separate security chip (StrongBox), with a real fingerprint or with a real screen lock:** the S9 has no such chip and neither of the two set up, so a stand-in answered for them. After the last small change, to how a new PIN is saved, these were repeated: the update from 0.16.0, wrong PINs, a PIN change, the lost key with and without the fingerprint, and the unsent memo; the others were seen just before it.
