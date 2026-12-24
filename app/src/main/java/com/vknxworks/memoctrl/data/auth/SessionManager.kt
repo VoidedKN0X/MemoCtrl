@@ -22,6 +22,8 @@ import com.vknxworks.memoctrl.data.sync.SyncingRepository
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,7 +95,16 @@ sealed interface Credentials {
 }
 
 /** The signed-in account, with its token (in memory only) and its memos. */
-data class ActiveSession(val account: Account, val token: String, val repo: SyncingRepository) {
+data class ActiveSession(
+    val account: Account,
+    val token: String,
+    val repo: SyncingRepository,
+    /**
+     * The saved login can't be opened (its key stopped working). Everything of the account stays on the phone and can be
+     * read and changed; nothing goes to or comes from the server until the user signs in again.
+     */
+    val loginLost: Boolean = false,
+) {
     val remote: MemosRemote get() = repo.remote
 }
 
@@ -150,6 +161,8 @@ object VersionPolicy {
 /** What the version check before a sync decided. */
 sealed interface SyncCheck {
     data object Allowed : SyncCheck
+    /** The saved login can't be opened: the user has to sign in again first. */
+    data object LoginLost : SyncCheck
     /** No sync. [message] is null for automatic syncs, which stay quiet. */
     data class Blocked(val message: String?) : SyncCheck
     data class NeedsConfirmation(val version: String, val message: String) : SyncCheck
@@ -206,15 +219,15 @@ class SessionManager(
     }
 
     /** The token of [acc], or null while it's sealed by the app lock and the app is locked. */
-    private fun tokenOf(acc: Account): String? {
-        val plain = KeystoreCrypto.decrypt(acc.tokenEnc) ?: return null
-        return if (LockVault.isSealed(plain)) vault.open(plain) else plain
+    private suspend fun tokenOf(acc: Account): String? = withContext(Dispatchers.Default) {
+        val plain = KeystoreCrypto.decrypt(acc.tokenEnc) ?: return@withContext null
+        if (LockVault.isSealed(plain)) vault.open(plain) else plain
     }
 
     /** Encrypts a token for saving: with the Keystore, and also with the app lock's key when it's on. */
-    private fun storeToken(token: String): String {
+    private suspend fun storeToken(token: String): String = withContext(Dispatchers.Default) {
         val inner = if (vault.enabled) vault.seal(token) ?: throw ApiException(str(R.string.error_unlock_first)) else token
-        return KeystoreCrypto.encrypt(inner)
+        KeystoreCrypto.encrypt(inner)
     }
 
     /** The app locked: forget the session and its token until the next unlock. */
@@ -283,7 +296,7 @@ class SessionManager(
     suspend fun unsealTokens() = mutex.withLock {
         val list = _accounts.value.map { acc ->
             val token = tokenOf(acc) ?: return@map acc
-            acc.copy(tokenEnc = KeystoreCrypto.encrypt(token))
+            acc.copy(tokenEnc = withContext(Dispatchers.Default) { KeystoreCrypto.encrypt(token) })
         }
         persist(list, context.appDataStore.data.first()[activeKey])
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
@@ -589,7 +602,12 @@ class SessionManager(
      * quietly skip a server that needs confirmation and a manual sync asks instead.
      */
     suspend fun checkSync(automatic: Boolean, allowVersion: String? = null): SyncCheck {
+        // The key may only have been busy when the login was read.
+        if (_active.value?.loginLost == true) mutex.withLock {
+            _active.value?.takeIf { it.loginLost }?.account?.let { acc -> tokenOf(acc)?.let { activate(acc, it) } }
+        }
         val session = _active.value ?: return SyncCheck.Blocked(null)
+        if (session.loginLost) return SyncCheck.LoginLost
         // Nothing to check without a server; the sync itself does nothing.
         if (session.account.isLocal) return SyncCheck.Allowed
         val version = try {
@@ -636,16 +654,16 @@ class SessionManager(
         _active.value?.let { s -> if (s.account.key == updated.key) _active.value = s.copy(account = updated) }
     }
 
-    private fun activate(acc: Account, knownToken: String? = null) {
+    private suspend fun activate(acc: Account, knownToken: String? = null) {
         _active.value?.repo?.close()
         val token = if (acc.isLocal) "" else knownToken ?: tokenOf(acc)
-        if (token == null) {
+        if (token == null && vault.enabled && !vault.isOpen) {
             _active.value = null
             return
         }
         // Reconnects always use the saved address and scheme; never switch an https account to http.
         if (!acc.isLocal) CleartextPolicy.allowServer(acc.host)
-        val remote = clientFor(acc.api, acc.host, token, acc.remoteIdentifier, acc.serverVersion)
+        val remote = clientFor(acc.api, acc.host, token.orEmpty(), acc.remoteIdentifier, acc.serverVersion)
         val repo = SyncingRepository(
             db = db,
             files = files,
@@ -653,8 +671,10 @@ class SessionManager(
             accountKey = acc.key,
             initialUser = acc.toUser(),
             onUserSynced = { user -> onUserSynced(acc.key, user) },
+            // Without its login a server only shows what is public, and a sync would take the rest for deleted.
+            signedIn = token != null,
         )
-        _active.value = ActiveSession(acc, token, repo)
+        _active.value = ActiveSession(acc, token.orEmpty(), repo, loginLost = token == null)
     }
 
     private suspend fun persist(list: List<Account>, activeKeyValue: String?) {

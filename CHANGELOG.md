@@ -4,6 +4,20 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.1 (2026-12-24)
+
+Checked before this release was published, with test builds on a Samsung Galaxy S9, made-up memos and a made-up failure of the secure key: updating from 0.15.5 and 0.16.0 with the lock on; the key failing at every use, or always busy until the phone restarts; ending the app while a new PIN was being saved, before and after the switch; typing wrong PINs; the reset, ended halfway; a saved login that can't be opened, with an unsent memo, an unsent edit and a memo that is only on the phone, then signing in again to a stand-in server for Memos 0.21; and the new pages in four languages, light and dark, with large text and with the phone on its side. **Not tested: a phone with a separate security chip (StrongBox), a real fingerprint and a real screen lock.** The S9 has none of the three, so a stand-in answered for the fingerprint and the screen lock.
+
+### Fixed
+- **"Wrong PIN" for the right PIN after a phone update.** The PIN is checked with a key in the phone's secure hardware, and after a system update some phones can't use that key any more. MemoCtrl now asks the hardware itself. If the key is lost, the lock screen says so, your fingerprint opens it, and you choose a PIN again; memos stay. Without a fingerprint, the phone's screen lock lets you reset the lock and keep the memos. If the secure storage only didn't answer, it says that instead, and it doesn't count as a wrong try.
+- **When the saved server login can't be opened any more, your memos stay in sight.** You can go on reading and writing, and MemoCtrl asks you to sign in again. Memos and changes that weren't synced yet stay on the phone and are synced after that.
+- After a fingerprint was added on the phone, fingerprint unlock turns itself off once the PIN has opened the app, instead of saying so at every lock. Turn it on again in Settings.
+- With the phone on its side, the PIN digits are next to the dots instead of below the edge of the screen.
+
+### Security
+- New keys are no longer made in the separate security chip but in the phone's ordinary secure hardware, and a key that still works moves over by itself at the next unlock. This gives up some protection against someone who takes the phone apart, for keys that survive a phone update.
+- The PIN's key is only replaced after the new copy was read back and opened, and nothing is deleted before that.
+
 ## v0.16.0 (2026-12-23)
 
 Checked before this release was published, with test builds on a Samsung Galaxy S9 and made-up memos: updating from 0.15.5 with the app lock on keeps the memos and a change that was typed but not saved; coming back after unlocking with the PIN to the list, a long memo, Explore, Search and the editor, also when Android had ended the app meanwhile; a share while locked and while a memo was being edited; a memo deleted meanwhile; and turning the lock off with a draft. Not tried: unlocking with a fingerprint, comments and the page of a memo someone shared (they need Memos 0.27 or newer; the test server was a stand-in for 0.21), and tablets.

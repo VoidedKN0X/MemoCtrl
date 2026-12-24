@@ -45,7 +45,7 @@ class LiveUpdates(
 
     init {
         scope.launch {
-            combine(session, enabled, foreground) { s, on, front -> if (on && front && s != null && s.remote.supportsSocial) s else null }
+            combine(session, enabled, foreground) { s, on, front -> if (on && front && s != null && !s.loginLost && s.remote.supportsSocial) s else null }
                 .distinctUntilChanged { a, b -> a?.account?.key == b?.account?.key && a?.remote === b?.remote }
                 .collectLatest { s ->
                     _connected.value = false

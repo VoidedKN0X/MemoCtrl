@@ -3,6 +3,7 @@ package com.vknxworks.memoctrl.data.sync
 import android.net.Uri
 import androidx.core.net.toUri
 import com.vknxworks.memoctrl.data.api.AccessTokenInvalidException
+import com.vknxworks.memoctrl.data.api.LoginLostException
 import com.vknxworks.memoctrl.data.api.ApiException
 import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.db.MemoDatabase
@@ -66,6 +67,8 @@ class SyncingRepository(
     initialUser: User,
     deferredPushDelayMillis: Long = 2000,
     private val onUserSynced: suspend (User) -> Unit = {},
+    /** False when the saved login can't be opened: changes are kept for later and the server is left alone. */
+    private val signedIn: Boolean = true,
 ) {
     private var currentUser: User = initialUser
     private val operationMutex = Mutex()
@@ -87,7 +90,10 @@ class SyncingRepository(
     private val pending: Boolean get() = !isLocal
 
     init {
-        scope.launch { refreshUnsyncedCount() }
+        scope.launch {
+            refreshUnsyncedCount()
+            if (!isLocal && !signedIn) setSyncError(LoginLostException().message)
+        }
     }
 
     // ---------- Reading ----------
@@ -147,7 +153,7 @@ class SyncingRepository(
         val hasSubTags = withContext(Dispatchers.Default) {
             affected.any { m -> extractTags(m.content).any { it.startsWith("$oldTag/") } }
         }
-        if (newTag != null && !isLocal && affected.none { it.needsSync } && !hasSubTags && renameOnServer(oldTag, newTag)) {
+        if (newTag != null && !isLocal && signedIn && affected.none { it.needsSync } && !hasSubTags && renameOnServer(oldTag, newTag)) {
             // The server changed the memos: fetch them. If that doesn't work now, the next sync does.
             try {
                 sync()
@@ -159,7 +165,7 @@ class SyncingRepository(
         }
         var changed = 0
         for (memo in affected) if (rewriteTagIn(memo.identifier, oldTag, newTag)) changed++
-        if (newTag == null && !isLocal) {
+        if (newTag == null && !isLocal && signedIn) {
             // Memos 0.21 also keeps a list of tags; take it off there too. Nothing to do on newer servers.
             scope.launch {
                 operationMutex.withLock { tryRemote { remote.deleteTag(oldTag) } }
@@ -366,6 +372,7 @@ class SyncingRepository(
     /** Pulls everything from the server and pushes what changed here. Throws when it didn't fully work. */
     suspend fun sync() {
         if (isLocal) return
+        if (!signedIn) throw LoginLostException()
         operationMutex.withLock {
             setSyncing(true)
             pendingDetailedError = null
@@ -825,6 +832,10 @@ class SyncingRepository(
 
     private fun enqueue(defaultError: String, block: suspend () -> Boolean) {
         if (isLocal) return
+        if (!signedIn) {
+            scope.launch { refreshUnsyncedCount() }
+            return
+        }
         scope.launch {
             operationMutex.withLock {
                 setSyncing(true)

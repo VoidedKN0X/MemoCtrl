@@ -170,6 +170,44 @@ class PinSeal(
     }
 }
 
+/** What is saved for the PIN, read in one go. [check] is missing for a PIN from before that was saved. */
+class SavedPin(val keyName: String, val salt: ByteArray?, val wrapped: ByteArray?, val check: ByteArray?)
+
+/**
+ * The saved PIN with its hardware key. Replacing it and looking at it never happen at the same time: a check that saw
+ * the new key's name next to what was saved for the old one would call a good key lost.
+ */
+class PinKeeper(
+    private val seal: PinSeal,
+    private val load: () -> SavedPin,
+    /** Switches over to the new copy in one write, or throws. */
+    private val save: (sealed: PinSeal.Sealed, length: Int) -> Unit,
+    /** Deletes the hardware keys that aren't used any more. */
+    private val cleanUp: (keep: String) -> Unit,
+) {
+    @Synchronized
+    fun <T> alone(block: () -> T): T = block()
+
+    /** What was saved before stays until the new copy has been opened again; the old hardware key goes last. */
+    fun store(pin: String, key: ByteArray) = alone {
+        val sealed = seal.seal(pin, key)
+        save(sealed, pin.length)
+        cleanUp(sealed.keyName)
+    }
+
+    /** Checks [pin] against one snapshot of what is saved. */
+    fun open(pin: String, count: () -> Unit): PinSeal.Opened {
+        val s = alone(load)
+        return seal.open(pin, s.keyName, s.salt, s.wrapped, count)
+    }
+
+    /** Asks the hardware about the key. [then] still belongs to the check: nothing is replaced meanwhile. */
+    fun <T> health(then: (PinSeal.Health) -> T): T = alone {
+        val s = load()
+        then(if (s.salt == null || s.wrapped == null) PinSeal.Health.Gone else seal.health(s.keyName, s.check))
+    }
+}
+
 /**
  * The vault key in memory. Everyone who uses it gets a copy: locking overwrites the key itself, and something still
  * busy with it at that moment would otherwise go on with zeros (a PIN change then saved a key that opens nothing).

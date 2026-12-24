@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +51,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -482,7 +485,8 @@ private fun LockFrame(title: String, message: String, error: String?, actions: @
     val activity = LocalContext.current.findActivity()
     BackHandler { activity?.moveTaskToBack(true) }
     Surface(Modifier.fillMaxSize().pulseBackground(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
-        Box(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), contentAlignment = Alignment.Center) {
+        // Scrolls when it doesn't fit (the phone on its side, large text): the way back in may not be below the edge.
+        Box(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(32.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.widthIn(max = 360.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -590,8 +594,10 @@ private fun PinLockScreen() {
                     message = if (keyLost) null else context.getString(R.string.lock_no_answer)
                 }
                 LockVault.PinResult.Wrong, LockVault.PinResult.LockedOut -> {
+                    keyLost = withContext(Dispatchers.Default) { vault.checkPinKey() } == LockVault.PinKey.Lost
+                    if (keyLost) tryPin = false
                     lockout = vault.lockoutRemaining()
-                    message = context.getString(R.string.lock_wrong_pin)
+                    message = if (keyLost) null else context.getString(R.string.lock_wrong_pin)
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     for (x in listOf(18f, -14f, 10f, -6f, 0f)) shake.animateTo(x, tween(45))
                 }
@@ -855,87 +861,120 @@ private fun PinPadScreen(
     val cs = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
     Surface(Modifier.fillMaxSize().pulseBackground(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
-        Column(
-            Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            LockBadge()
-            Spacer(Modifier.height(28.dp))
-            CtrlLabel(stringResource(R.string.lock_brand))
-            Spacer(Modifier.height(8.dp))
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isError) cs.error else cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 340.dp),
-            )
-            Spacer(Modifier.height(28.dp))
-            Box(Modifier.height(20.dp).offset { IntOffset(shake.roundToInt(), 0) }, contentAlignment = Alignment.Center) {
-                if (checking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = CtrlColors.AccentText)
-                else Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    repeat(maxOf(pin.length, LockVault.PIN_MIN)) { i ->
-                        val cell = RoundedCornerShape(5.dp)
-                        if (i < pin.length) Box(Modifier.size(14.dp).clip(cell).background(CtrlColors.Accent))
-                        else Box(Modifier.size(14.dp).border(2.dp, CtrlColors.PinEmpty, cell))
+        BoxWithConstraints(Modifier.fillMaxSize().systemBarsPadding()) {
+            // Low and wide (the phone on its side): the digits next to the dots, or they would be below the edge.
+            val low = maxHeight < 480.dp && maxWidth > maxHeight
+            val gap = if (low) 8.dp else 12.dp
+            val head: @Composable () -> Unit = {
+                if (!low) {
+                    LockBadge()
+                    Spacer(Modifier.height(28.dp))
+                }
+                CtrlLabel(stringResource(R.string.lock_brand))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp, lineHeight = 40.sp),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isError) cs.error else cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 340.dp),
+                )
+                Spacer(Modifier.height(28.dp))
+                Box(Modifier.height(20.dp).offset { IntOffset(shake.roundToInt(), 0) }, contentAlignment = Alignment.Center) {
+                    if (checking) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = CtrlColors.AccentText)
+                    else Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        repeat(maxOf(pin.length, LockVault.PIN_MIN)) { i ->
+                            val cell = RoundedCornerShape(5.dp)
+                            if (i < pin.length) Box(Modifier.size(14.dp).clip(cell).background(CtrlColors.Accent))
+                            else Box(Modifier.size(14.dp).border(2.dp, CtrlColors.PinEmpty, cell))
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(36.dp))
-            Column(
-                Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                fun press(d: Char) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onDigit(d)
-                }
-                listOf("123", "456", "789").forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        row.forEach { d -> DigitKey(d.toString(), enabled, Modifier.weight(1f)) { press(d) } }
+            val keys: @Composable () -> Unit = {
+                Column(
+                    Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(gap),
+                ) {
+                    fun press(d: Char) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDigit(d)
                     }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    when {
-                        // Longer PINs than the saved length (or a new PIN) need an OK; it takes the left key.
-                        showConfirm -> PadKey(
-                            onClick = onConfirm,
-                            enabled = enabled,
-                            modifier = Modifier.weight(1f),
-                            container = CtrlColors.Accent,
-                            border = CtrlColors.Accent,
-                        ) { Text(confirmLabel, style = MaterialTheme.typography.titleMedium, color = CtrlColors.OnAccent) }
-                        onBiometric != null -> PadKey(
-                            onClick = onBiometric,
-                            enabled = true,
+                    listOf("123", "456", "789").forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                            row.forEach { d -> DigitKey(d.toString(), enabled, Modifier.weight(1f)) { press(d) } }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                        when {
+                            // Longer PINs than the saved length (or a new PIN) need an OK; it takes the left key.
+                            showConfirm -> PadKey(
+                                onClick = onConfirm,
+                                enabled = enabled,
+                                modifier = Modifier.weight(1f),
+                                container = CtrlColors.Accent,
+                                border = CtrlColors.Accent,
+                            ) { Text(confirmLabel, style = MaterialTheme.typography.titleMedium, color = CtrlColors.OnAccent) }
+                            onBiometric != null -> PadKey(
+                                onClick = onBiometric,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                                container = Color.Transparent,
+                                border = CtrlColors.AccentText,
+                            ) { Icon(Icons.Outlined.Fingerprint, stringResource(R.string.lock_use_fingerprint), Modifier.size(26.dp), tint = CtrlColors.AccentText) }
+                            else -> Spacer(Modifier.weight(1f))
+                        }
+                        DigitKey("0", enabled, Modifier.weight(1f)) { press('0') }
+                        PadKey(
+                            onClick = onBackspace,
+                            enabled = enabled && pin.isNotEmpty(),
                             modifier = Modifier.weight(1f),
                             container = Color.Transparent,
-                            border = CtrlColors.AccentText,
-                        ) { Icon(Icons.Outlined.Fingerprint, stringResource(R.string.lock_use_fingerprint), Modifier.size(26.dp), tint = CtrlColors.AccentText) }
-                        else -> Spacer(Modifier.weight(1f))
+                            border = Color.Transparent,
+                        ) { Icon(Icons.AutoMirrored.Outlined.Backspace, stringResource(R.string.lock_delete), Modifier.size(24.dp), tint = CtrlColors.Muted) }
                     }
-                    DigitKey("0", enabled, Modifier.weight(1f)) { press('0') }
-                    PadKey(
-                        onClick = onBackspace,
-                        enabled = enabled && pin.isNotEmpty(),
-                        modifier = Modifier.weight(1f),
-                        container = Color.Transparent,
-                        border = Color.Transparent,
-                    ) { Icon(Icons.AutoMirrored.Outlined.Backspace, stringResource(R.string.lock_delete), Modifier.size(24.dp), tint = CtrlColors.Muted) }
+                }
+                Spacer(Modifier.height(if (low) 4.dp else 16.dp))
+                bottom()
+            }
+            if (low) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { head() }
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { CompositionLocalProvider(LocalKeyHeight provides 56.dp) { keys() } }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    head()
+                    Spacer(Modifier.height(36.dp))
+                    keys()
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            bottom()
         }
     }
 }
+
+/** How tall the keys are: lower when the phone is on its side. */
+private val LocalKeyHeight = compositionLocalOf { 68.dp }
 
 /** One key of the PIN pad: 68dp tall, 22dp corners. */
 @Composable
@@ -950,7 +989,7 @@ private fun PadKey(
     val shape = RoundedCornerShape(22.dp)
     Box(
         modifier
-            .height(68.dp)
+            .height(LocalKeyHeight.current)
             .clip(shape)
             .background(container)
             .border(1.dp, border, shape)

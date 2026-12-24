@@ -168,6 +168,39 @@ class PinSealTest {
     }
 
     @Test
+    fun aCheckDuringAMoveToANewKeyNeverMixesOldAndNew() {
+        // Saved in separate fields with a pause in between, so a check that isn't kept out would read both.
+        var name = ""
+        var salt: ByteArray? = null
+        var wrapped: ByteArray? = null
+        var check: ByteArray? = null
+        val keeper = PinKeeper(
+            seal,
+            load = {
+                val n = name
+                Thread.sleep(1)
+                SavedPin(n, salt, wrapped, check)
+            },
+            save = { s, _ ->
+                name = s.keyName
+                Thread.sleep(2)
+                salt = s.salt
+                wrapped = s.wrapped
+                check = s.check
+            },
+            cleanUp = { keep -> hardware.keys.keys.retainAll(setOf(keep)) },
+        )
+        keeper.store("258036", vaultKey)
+        val seen = java.util.concurrent.ConcurrentLinkedQueue<Health>()
+        val moves = thread { repeat(40) { keeper.store("258036", vaultKey) } }
+        val checks = List(3) { thread { while (moves.isAlive) keeper.health(seen::add) } }
+        moves.join()
+        checks.forEach(Thread::join)
+        assertEquals(setOf(Health.Good), seen.toSet())
+        assertTrue(keeper.open("258036") { counted++ } is Opened.Ok)
+    }
+
+    @Test
     fun lockingDuringAPinChangeDoesNotSaveZeros() {
         val memory = KeyInMemory().apply { set(vaultKey) }
         val started = CountDownLatch(1)

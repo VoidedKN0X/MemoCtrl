@@ -38,7 +38,7 @@
     <string name="lock_enter_pin">Saisissez votre code PIN</string>
     <string name="lock_pin_due">Saisissez votre code PIN. Il est demandé après un redémarrage et toutes les 72 heures.</string>
     <string name="lock_wrong_pin">Code PIN incorrect</string>
-    <string name="lock_no_answer">Le stockage sécurisé du téléphone n\'a pas répondu, votre code PIN n\'a donc pas pu être vérifié. Cela ne compte pas comme une erreur. Réessayez dans un instant.</string>
+    <string name="lock_no_answer">Le stockage sécurisé du téléphone n\'a pas répondu, votre code PIN n\'a donc pas pu être vérifié. Cela ne compte pas comme une erreur. Réessayez dans un instant. Si cela se reproduit, redémarrez le téléphone.</string>
     <string name="lock_key_lost">Votre code PIN n\'est pas faux : ce téléphone ne peut plus utiliser la clé sécurisée qui se trouve derrière. Cela peut arriver après une mise à jour du téléphone. Vos mémos sont toujours là.</string>
     <string name="lock_key_lost_fingerprint">Déverrouillez avec votre empreinte, puis choisissez à nouveau un code PIN. Il peut être le même.</string>
     <string name="lock_key_lost_reset">Vous pouvez réinitialiser le verrouillage et garder vos mémos.</string>
@@ -236,6 +236,9 @@
     <string name="signin_account_name_hint">Maison</string>
     <string name="signin_certificate_using">Utilise « %1$s »</string>
     <string name="signin_certificate_hint">Seulement si le proxy de votre serveur en demande un</string>
+    <string name="login_lost_title">Nouvelle connexion</string>
+    <string name="login_lost_body">Ce téléphone ne peut plus ouvrir votre connexion enregistrée. Vos mémos et les modifications pas encore synchronisées sont toujours là, et vous pouvez continuer à écrire. Connectez-vous au même serveur avec le même utilisateur pour les synchroniser.</string>
+    <string name="login_lost_later">Plus tard</string>
     <string name="signin_button">Se connecter</string>
     <string name="signin_footer">Le jeton d\'accès est stocké chiffré sur ce téléphone et n\'est envoyé qu\'à votre serveur. MemoCtrl fonctionne avec Memos 0.21 et 0.27 à 26.11.</string>
     <string name="editor_add_file_failed">Impossible d\'ajouter le fichier : %1$s</string>

@@ -90,20 +90,20 @@ class LockVault(context: Context, private val aliasPrefix: String) {
      * been opened again; then one write switches over, and only after that the old hardware key goes. Stopped
      * anywhere in between, the old PIN or the new one works, and the fingerprint copy isn't touched at all.
      */
-    @Synchronized
-    private fun storePin(pin: String, key: ByteArray) {
-        val sealed = pinSeal.seal(pin, key)
+    private fun storePin(pin: String, key: ByteArray) = pinKeeper.store(pin, key)
+
+    private fun savePin(sealed: PinSeal.Sealed, length: Int) {
         val saved = prefs.edit()
             .putString(K_PIN_SALT, b64(sealed.salt))
             .putString(K_PIN_WRAPPED, b64(sealed.wrapped))
-            .putInt(K_PIN_LENGTH, pin.length)
+            .putInt(K_PIN_LENGTH, length)
             .putString(K_PEPPER, sealed.keyName)
             .putString(K_PEPPER_CHECK, b64(sealed.check))
             .remove(K_PEPPER_BUSY_AT).remove(K_PEPPER_BUSY_BOOT)
             .commit()
         check(saved) { "PIN not saved" }
+        replacedKeySeen = false
         pinKeyLost = false
-        deletePeppers(except = sealed.keyName)
     }
 
     /**
@@ -114,7 +114,7 @@ class LockVault(context: Context, private val aliasPrefix: String) {
     fun unlockWithPin(pin: String): PinResult {
         if (lockoutRemaining() > 0) return PinResult.LockedOut
         val fails = failedAttempts + 1
-        return when (val opened = pinSeal.open(pin, pepperName, saved(K_PIN_SALT), saved(K_PIN_WRAPPED)) { failedAttempts = fails }) {
+        return when (val opened = pinKeeper.open(pin) { failedAttempts = fails }) {
             is PinSeal.Opened.Ok -> {
                 failedAttempts = 0
                 vaultKey.set(opened.key)
@@ -122,9 +122,11 @@ class LockVault(context: Context, private val aliasPrefix: String) {
                 // A key from before, maybe in the security chip: move to a new one while this one still works.
                 if (pepperName == oldPepperAlias) runCatching { storePin(pin, opened.key) }
                 opened.key.fill(0)
+                dropFingerprintsChanged()
                 PinResult.Ok
             }
             PinSeal.Opened.WrongPin -> {
+                if (saved(K_PEPPER_CHECK) == null && madeAfterFingerprint()) replacedKeySeen = true
                 if (fails >= MAX_TRIES) {
                     // 30 s, doubling for every further batch of wrong PINs, capped at 15 minutes.
                     startLockout((30_000L shl ((fails - MAX_TRIES) / MAX_TRIES).coerceAtMost(5)).coerceAtMost(900_000L))
@@ -144,27 +146,28 @@ class LockVault(context: Context, private val aliasPrefix: String) {
 
     /**
      * The phone can't use the key behind the PIN any more, so no PIN opens this lock. Set by [checkPinKey] only, which
-     * asks the secure hardware and never looks at a PIN: typing wrong PINs can't bring this about.
+     * asks the secure hardware: typing wrong PINs can't bring this about. The one thing a wrong PIN is needed for is to
+     * look at when the keys were made ([madeAfterFingerprint]), so a right PIN always goes first.
      */
     @Volatile var pinKeyLost = false
         private set
 
+    /** A wrong PIN showed that the key was replaced by a version before this one ([madeAfterFingerprint]). */
+    private var replacedKeySeen = false
+
     /** Asks the secure hardware whether the key behind the PIN still works. Off the main thread; deletes nothing. */
     fun checkPinKey(): PinKey {
         if (!enabled) return PinKey.Good
-        val check = saved(K_PEPPER_CHECK)
-        val now = when {
-            saved(K_PIN_SALT) == null || saved(K_PIN_WRAPPED) == null -> PinSeal.Health.Gone
-            else -> pinSeal.health(pepperName, check)
+        return pinKeeper.health { now ->
+            val state = when (now) {
+                PinSeal.Health.Good -> if (replacedKeySeen) PinKey.Lost else PinKey.Good
+                PinSeal.Health.Unusable, PinSeal.Health.Gone -> PinKey.Lost
+                PinSeal.Health.Busy -> if (busyForLong()) PinKey.Lost else PinKey.Busy
+            }
+            if (now != PinSeal.Health.Busy) prefs.edit().remove(K_PEPPER_BUSY_AT).remove(K_PEPPER_BUSY_BOOT).apply()
+            pinKeyLost = state == PinKey.Lost
+            state
         }
-        val state = when (now) {
-            PinSeal.Health.Good -> if (check == null && madeAfterFingerprint()) PinKey.Lost else PinKey.Good
-            PinSeal.Health.Unusable, PinSeal.Health.Gone -> PinKey.Lost
-            PinSeal.Health.Busy -> if (busyForLong()) PinKey.Lost else PinKey.Busy
-        }
-        if (now != PinSeal.Health.Busy) prefs.edit().remove(K_PEPPER_BUSY_AT).remove(K_PEPPER_BUSY_BOOT).apply()
-        pinKeyLost = state == PinKey.Lost
-        return state
     }
 
     enum class PinKey { Good, Busy, Lost }
@@ -192,7 +195,14 @@ class LockVault(context: Context, private val aliasPrefix: String) {
         return prefs.getInt(K_PEPPER_BUSY_BOOT, -1) != bootCount() || now - since >= BUSY_TOO_LONG_MS
     }
 
-    private val pinSeal = PinSeal(object : HardwareKeys {
+    private val pinKeeper = PinKeeper(
+        PinSeal(PhoneKeys()),
+        load = { SavedPin(pepperName, saved(K_PIN_SALT), saved(K_PIN_WRAPPED), saved(K_PEPPER_CHECK)) },
+        save = ::savePin,
+        cleanUp = { deletePeppers(except = it) },
+    )
+
+    private inner class PhoneKeys : HardwareKeys {
         override fun find(name: String): SecretKey? {
             val ks = keyStore()
             (ks.getKey(name, null) as? SecretKey)?.let { return it }
@@ -210,7 +220,7 @@ class LockVault(context: Context, private val aliasPrefix: String) {
         }
 
         override fun isBusy(error: Throwable): Boolean = keystoreIsBusy(error)
-    })
+    }
 
     // ---------------------------------------------------------------- fingerprint
 
@@ -282,6 +292,23 @@ class LockVault(context: Context, private val aliasPrefix: String) {
         }
     }
 
+    /**
+     * The PIN just opened the vault, so the fingerprint copy isn't the last way in. If a fingerprint was added on the
+     * phone, its key never works again: fingerprint unlock goes off, and can be turned on again in Settings.
+     */
+    private fun dropFingerprintsChanged() {
+        if (!biometricEnabled) return
+        try {
+            val data = saved(K_BIO_WRAPPED) ?: return
+            val key = keyStore().getKey(bioAlias, null) as? SecretKey ?: return
+            Cipher.getInstance(AES_GCM).init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, data, 0, IV_LEN))
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            disableBiometric()
+        } catch (_: Exception) {
+            // Busy, or something else that may pass: leave it.
+        }
+    }
+
     /** The last [biometricUnlockCipher] gave nothing because a fingerprint was added or removed on the phone. */
     var fingerprintsChanged = false
         private set
@@ -303,12 +330,13 @@ class LockVault(context: Context, private val aliasPrefix: String) {
     fun close() = vaultKey.wipe()
 
     /** Turns the lock off and forgets every key. Decrypt what you need with [open] first. */
-    fun disable() {
+    fun disable() = pinKeeper.alone {
         close()
         // The lock goes first: stopped in between, a lock without its key would refuse every PIN.
         prefs.edit().clear().commit()
         deleteKey(bioAlias)
         deletePeppers(except = null)
+        replacedKeySeen = false
         pinKeyLost = false
         _enabled = false
         _bio = false

@@ -47,7 +47,7 @@
     <string name="lock_enter_pin">Enter your PIN</string>
     <string name="lock_pin_due">Enter your PIN. It\'s needed after a restart and every 72 hours.</string>
     <string name="lock_wrong_pin">Wrong PIN</string>
-    <string name="lock_no_answer">The phone\'s secure storage didn\'t answer, so your PIN couldn\'t be checked. This doesn\'t count as a wrong try. Try again in a moment.</string>
+    <string name="lock_no_answer">The phone\'s secure storage didn\'t answer, so your PIN couldn\'t be checked. This doesn\'t count as a wrong try. Try again in a moment. If this keeps happening, restart the phone.</string>
     <string name="lock_key_lost">Your PIN isn\'t wrong: this phone can\'t use the secure key behind it any more. That can happen after a phone update. Your memos are still there.</string>
     <string name="lock_key_lost_fingerprint">Unlock with your fingerprint, then choose a PIN again. It can be the same one.</string>
     <string name="lock_key_lost_reset">You can reset the lock and keep your memos.</string>
@@ -255,6 +255,9 @@
     <string name="signin_account_name_hint">Home</string>
     <string name="signin_certificate_using">Using \"%1$s\"</string>
     <string name="signin_certificate_hint">Only if your server\'s proxy asks for one</string>
+    <string name="login_lost_title">Sign in again</string>
+    <string name="login_lost_body">This phone can\'t open your saved login any more. Your memos and the changes that weren\'t synced yet are still here, and you can go on writing. Sign in to the same server with the same user to sync them.</string>
+    <string name="login_lost_later">Later</string>
     <string name="signin_button">Sign in</string>
     <string name="signin_footer">The access token is stored encrypted on this phone and is only sent to your server. MemoCtrl works with Memos 0.21 and 0.27 to 26.11.</string>
 

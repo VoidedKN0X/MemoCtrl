@@ -71,6 +71,7 @@ import com.vknxworks.memoctrl.ui.components.LoadingView
 import com.vknxworks.memoctrl.ui.components.LocalBottomClearance
 import com.vknxworks.memoctrl.ui.editor.EditorScreen
 import com.vknxworks.memoctrl.ui.explore.ExploreScreen
+import com.vknxworks.memoctrl.ui.memos.LoginLostDialog
 import com.vknxworks.memoctrl.ui.memos.MemoDetailScreen
 import com.vknxworks.memoctrl.ui.memos.MemosScreen
 import com.vknxworks.memoctrl.ui.memos.SharedMemoScreen
@@ -100,7 +101,8 @@ fun AppRoot() {
         when {
             !ready -> LoadingView()
             active == null -> SignInScreen(onDone = {}, onCancel = null)
-            else -> key(active!!.account.key) {
+            // Signing in again makes a new session for the same account: the pages start over with it.
+            else -> key(active!!.account.key, active!!.loginLost) {
                 // A first sync for this account; later ones happen whenever the app comes back.
                 LaunchedEffect(Unit) { c.syncInBackground() }
                 MainScaffold()
@@ -156,6 +158,8 @@ private fun MainScaffold() {
     }
 
     CompositionLocalProvider(LocalNavigator provides navigator) {
+        val lost = c.sessions.active.collectAsStateWithLifecycle().value?.loginLost == true
+        if (lost && !c.loginLostSaid.collectAsStateWithLifecycle().value) LoginLostDialog { c.loginLostSaid.value = true }
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).pulseGlow(LocalCtrlColors.current.isDark).windowInsetsPadding(sideInsets())) {
             if (maxWidth >= 600.dp) {
                 // Tablets and unfolded foldables: a side rail.

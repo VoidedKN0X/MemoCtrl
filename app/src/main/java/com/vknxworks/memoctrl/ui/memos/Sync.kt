@@ -2,6 +2,8 @@ package com.vknxworks.memoctrl.ui.memos
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Sync
@@ -28,6 +30,8 @@ import com.vknxworks.memoctrl.AppContainer
 import com.vknxworks.memoctrl.container
 import com.vknxworks.memoctrl.data.auth.SyncCheck
 import com.vknxworks.memoctrl.ui.components.friendlyMessage
+import com.vknxworks.memoctrl.ui.nav.AddAccountRoute
+import com.vknxworks.memoctrl.ui.nav.LocalNavigator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +44,7 @@ sealed interface SyncAlert {
     data class Blocked(val message: String) : SyncAlert
     data class Confirm(val version: String, val message: String) : SyncAlert
     data class Failed(val message: String) : SyncAlert
+    data object LoginLost : SyncAlert
 }
 
 /** A sync the user asked for (pull to refresh, the sync button). Unlike background syncs, it explains problems. */
@@ -50,15 +55,16 @@ class ManualSync(private val c: AppContainer, private val scope: CoroutineScope)
 
     fun start(allowVersion: String? = null, onDone: () -> Unit = {}) {
         if (running) return
-        val session = c.sessions.active.value ?: return
+        if (c.sessions.active.value == null) return
         running = true
         scope.launch(Dispatchers.Main) {
             try {
                 when (val check = c.sessions.checkSync(automatic = false, allowVersion = allowVersion)) {
                     SyncCheck.Allowed -> {
-                        session.repo.sync()
+                        c.sessions.active.value?.repo?.sync()
                         if (allowVersion != null) c.sessions.acceptVersion(allowVersion)
                     }
+                    SyncCheck.LoginLost -> alert = SyncAlert.LoginLost
                     is SyncCheck.Blocked -> alert = SyncAlert.Blocked(check.message ?: c.context.getString(R.string.sync_unsupported))
                     is SyncCheck.NeedsConfirmation -> alert = SyncAlert.Confirm(check.version, check.message)
                 }
@@ -87,6 +93,7 @@ fun rememberManualSync(): ManualSync {
 private fun SyncDialogs(sync: ManualSync) {
     when (val a = sync.alert) {
         null -> Unit
+        SyncAlert.LoginLost -> LoginLostDialog { sync.alert = null }
         is SyncAlert.Blocked -> CtrlAlertDialog(
             onDismissRequest = { sync.alert = null },
             title = { Text(stringResource(R.string.sync_unsupported_title)) },
@@ -112,6 +119,24 @@ private fun SyncDialogs(sync: ManualSync) {
             confirmButton = { TextButton(onClick = { sync.alert = null }) { Text(stringResource(R.string.close)) } },
         )
     }
+}
+
+/** The saved login can't be opened any more. Everything stays on the phone; signing in again goes on from there. */
+@Composable
+fun LoginLostDialog(onClose: () -> Unit) {
+    val nav = LocalNavigator.current
+    CtrlAlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.login_lost_title)) },
+        text = { Text(stringResource(R.string.login_lost_body), Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(onClick = {
+                onClose()
+                nav.navigate(AddAccountRoute)
+            }) { Text(stringResource(R.string.signin_button)) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.login_lost_later)) } },
+    )
 }
 
 /** Sync state at a glance: spinning while syncing, a count of changes waiting, red when the last sync failed. */

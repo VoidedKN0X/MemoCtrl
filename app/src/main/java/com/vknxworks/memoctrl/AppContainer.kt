@@ -68,7 +68,7 @@ class AppContainer(val context: Context) {
                 val anonymous = request.header(NO_SESSION_AUTH) != null
                 if (anonymous) request = request.newBuilder().removeHeader(NO_SESSION_AUTH).build()
                 // Sign-in and server checks never get another account's token, even on the same server.
-                if (!anonymous && session != null && request.header("Authorization") == null && sameOrigin(request.url, session.account.host)) {
+                if (!anonymous && session != null && !session.loginLost && request.header("Authorization") == null && sameOrigin(request.url, session.account.host)) {
                     request = request.newBuilder().header("Authorization", "Bearer ${session.token}").build()
                 }
                 chain.proceed(request)
@@ -132,14 +132,15 @@ class AppContainer(val context: Context) {
     /**
      * The key behind the PIN can't be used any more and the fingerprint doesn't open the lock either. Unlike "Forgot
      * PIN?" the memos stay: they aren't encrypted with that key. The logins and drafts were, and can't be read any more.
-     * The lock stays on, so a new PIN is asked for right after.
+     * The lock stays on, so a new PIN is asked for right after. Ended halfway, either this can be done again or a new
+     * PIN is asked for at the next start; no step touches a memo.
      */
     suspend fun resetLostLock(): Unit = withContext(NonCancellable) {
         withContext(Dispatchers.Main) { com.vknxworks.memoctrl.ui.lock.KeptPage.current?.forget() }
-        settings.clearSealedDrafts()
         settings.update { it.copy(appLock = true) }
         AppLock.markUnlocked()
         vault.disable()
+        settings.clearSealedDrafts()
         sessions.onUnlocked()
     }
 
@@ -172,6 +173,9 @@ class AppContainer(val context: Context) {
 
     /** Set when a server still accepts the app's access token after signing out there; the app says so once. */
     val tokenKept = MutableStateFlow(false)
+
+    /** That the user has to sign in again was said once since the app started; the sync button says it again. */
+    val loginLostSaid = MutableStateFlow(false)
 
     /** Signs out of [key]; goes on when the screen that asked is gone. */
     fun signOut(key: String) {

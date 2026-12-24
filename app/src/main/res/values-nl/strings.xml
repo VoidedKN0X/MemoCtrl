@@ -38,7 +38,7 @@
     <string name="lock_enter_pin">Geef je pincode in</string>
     <string name="lock_pin_due">Geef je pincode in. Dat is nodig na een herstart en om de 72 uur.</string>
     <string name="lock_wrong_pin">Verkeerde pincode</string>
-    <string name="lock_no_answer">De beveiligde opslag van de telefoon antwoordde niet, dus je pincode kon niet worden gecontroleerd. Dit telt niet als een foute poging. Probeer het zo meteen opnieuw.</string>
+    <string name="lock_no_answer">De beveiligde opslag van de telefoon antwoordde niet, dus je pincode kon niet worden gecontroleerd. Dit telt niet als een foute poging. Probeer het zo meteen opnieuw. Blijft dit gebeuren, start de telefoon dan opnieuw op.</string>
     <string name="lock_key_lost">Je pincode is niet fout: deze telefoon kan de beveiligde sleutel erachter niet meer gebruiken. Dat kan gebeuren na een update van de telefoon. Je memo\'s zijn er nog.</string>
     <string name="lock_key_lost_fingerprint">Ontgrendel met je vingerafdruk en kies daarna opnieuw een pincode. Het mag dezelfde zijn.</string>
     <string name="lock_key_lost_reset">Je kunt de vergrendeling opnieuw instellen en je memo\'s houden.</string>
@@ -226,6 +226,9 @@
     <string name="signin_account_name_hint">Thuis</string>
     <string name="signin_certificate_using">\"%1$s\" wordt gebruikt</string>
     <string name="signin_certificate_hint">Alleen als de proxy van je server erom vraagt</string>
+    <string name="login_lost_title">Meld je opnieuw aan</string>
+    <string name="login_lost_body">Deze telefoon kan je opgeslagen aanmelding niet meer openen. Je memo\'s en de wijzigingen die nog niet gesynchroniseerd waren, zijn er nog, en je kunt gewoon verder schrijven. Meld je aan op dezelfde server met dezelfde gebruiker om ze te synchroniseren.</string>
+    <string name="login_lost_later">Later</string>
     <string name="signin_button">Aanmelden</string>
     <string name="signin_footer">Het toegangstoken wordt versleuteld op deze telefoon bewaard en alleen naar je server gestuurd. MemoCtrl werkt met Memos 0.21 en 0.27 tot 26.11.</string>
     <string name="editor_add_file_failed">Het bestand kon niet worden toegevoegd: %1$s</string>

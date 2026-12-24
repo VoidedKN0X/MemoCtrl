@@ -48,6 +48,9 @@ class TokenKeptException : IOException("token kept")
 class AccessTokenInvalidException :
     IOException(str(R.string.error_token_expired))
 
+/** The saved access token can't be opened on this phone any more, so there is nothing to sign in with. */
+class LoginLostException : IOException(str(R.string.login_lost_body))
+
 @Serializable
 private data class ErrorBody(val message: String? = null, val error: String? = null)
 

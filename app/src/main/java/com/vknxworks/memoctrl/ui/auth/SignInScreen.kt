@@ -118,11 +118,13 @@ fun SignInScreen(onDone: () -> Unit, onCancel: (() -> Unit)?) {
     // The password or token is typed (and can be shown) here: never in screenshots, recordings or Recents.
     SecureScreen()
     val scope = rememberCoroutineScope()
-    var address by rememberSaveable { mutableStateOf("") }
-    var label by rememberSaveable { mutableStateOf("") }
+    // Signing in again after the saved login was lost: the same server and user, so its memos here go on syncing.
+    val again = remember { c.sessions.active.value?.takeIf { it.loginLost }?.account }
+    var address by rememberSaveable { mutableStateOf(again?.host.orEmpty()) }
+    var label by rememberSaveable { mutableStateOf(again?.label.orEmpty()) }
     // Password sign-in by default; an access token for SSO accounts or if you'd rather make one yourself.
     var usePassword by rememberSaveable { mutableStateOf(true) }
-    var username by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf(again?.username.orEmpty()) }
     // Kept in memory only for this screen; never saved, never written to the phone.
     var password by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
@@ -237,7 +239,7 @@ fun SignInScreen(onDone: () -> Unit, onCancel: (() -> Unit)?) {
                 }
                 CtrlWordmark()
             }
-            Text(if (onCancel == null) stringResource(R.string.app_name) else stringResource(R.string.signin_add_server), style = MaterialTheme.typography.displaySmall)
+            Text(if (onCancel == null) stringResource(R.string.app_name) else stringResource(if (again != null) R.string.login_lost_title else R.string.signin_add_server), style = MaterialTheme.typography.displaySmall)
             Text(
                 stringResource(R.string.signin_intro),
                 style = MaterialTheme.typography.bodyLarge,

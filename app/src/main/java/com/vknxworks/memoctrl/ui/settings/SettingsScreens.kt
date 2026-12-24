@@ -334,8 +334,9 @@ fun AccountsScreen() {
                             a.username.takeIf { it.isNotBlank() && it != a.title }?.let { "@$it" },
                             a.host,
                             if (a.isEncrypted) null else stringResource(R.string.not_encrypted),
+                            if (isActive && active?.loginLost == true) stringResource(R.string.login_lost_title) else null,
                         ).joinToString("  ·  "),
-                        onClick = if (isActive) null else {
+                        onClick = if (isActive && active?.loginLost == true) ({ nav.navigate(AddAccountRoute) }) else if (isActive) null else {
                             { scope.launch { c.sessions.switchTo(a.key) }; Unit }
                         },
                         trailing = {
