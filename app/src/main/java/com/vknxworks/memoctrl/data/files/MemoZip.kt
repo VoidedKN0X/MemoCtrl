@@ -302,12 +302,14 @@ object MemoZip {
     /**
      * What a ZIP holds, read but not imported yet. [memos] are the ones that would be created; [existing]
      * were left out because the account already has them; [comments] because comments can only be made
-     * on a server, under the memo they belong to. Call [discard] when done with it.
+     * on a server, under the memo they belong to; [unread] memos and files can't be read (too big, or not whole).
+     * Call [discard] when done with it.
      */
     class Plan(
         val memos: List<ImportMemo>,
         val existing: Int,
         val comments: Int,
+        val unread: Int,
         val memosFormat: Boolean,
         val exportedAt: String?,
         private val scratch: File,
@@ -352,6 +354,8 @@ object MemoZip {
             val loose = ArrayList<Pair<String, Long>>()
             val files = HashMap<String, File>()
             var total = 0L
+            var badRecords = 0
+            var longTexts = 0
             val input = context.contentResolver.openInputStream(uri) ?: throw NotAMemoZip()
             ZipInputStream(input.buffered()).use { zip ->
                 var n = 0
@@ -365,14 +369,14 @@ object MemoZip {
                         name == "manifest.json" ->
                             manifest = zip.readCapped(MAX_TEXT_BYTES)?.let { runCatching { json.decodeFromString(Manifest.serializer(), String(it)) }.getOrNull() }
                         name.startsWith("memos/") && lower.endsWith(".json") ->
-                            zip.readCapped(MAX_TEXT_BYTES)?.let { bytes ->
-                                runCatching { json.decodeFromString(MemoRecord.serializer(), String(bytes)) }.getOrNull()?.let { records[name] = it }
-                            }
+                            zip.readCapped(MAX_TEXT_BYTES)
+                                ?.let { bytes -> runCatching { json.decodeFromString(MemoRecord.serializer(), String(bytes)) }.getOrNull() }
+                                .let { if (it == null) badRecords++ else records[name] = it }
                         lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") ->
                             zip.readCapped(MAX_TEXT_BYTES)?.let { bytes ->
                                 texts[name] = String(bytes).removePrefix("﻿")
                                 loose += name to e.time
-                            }
+                            } ?: run { longTexts++ }
                         name.startsWith("attachments/") -> {
                             val target = File(scratch, "f${n++}")
                             var size = 0L
@@ -404,9 +408,11 @@ object MemoZip {
             val out = ArrayList<ImportMemo>()
             var existing = 0
             var comments = 0
+            var unread = if (memosFormat) badRecords else longTexts
             if (memosFormat) {
                 for (record in records.values.sortedBy { instant(it.createTime) ?: Instant.EPOCH }) {
-                    val content = texts[record.contentPath] ?: continue
+                    val content = texts[record.contentPath]
+                    if (content == null) { unread++; continue }
                     if (!record.parent.isNullOrBlank()) { comments++; continue }
                     val date = instant(record.createTime)
                     if (record.uid in haveUids || (date != null && (content.trim() to date.epochSecond) in haveTexts)) { existing++; continue }
@@ -421,7 +427,12 @@ object MemoZip {
                         archived = record.state == "ARCHIVED",
                         location = record.location?.takeIf { it.hasValidCoordinates },
                         files = record.attachments.orEmpty().mapNotNull { a ->
-                            val file = a.path?.let { files[it] } ?: return@mapNotNull null
+                            val file = a.path?.let { files[it] }
+                            if (file == null) {
+                                // Only a link: there never was a file.
+                                if (a.externalLink == null) unread++
+                                return@mapNotNull null
+                            }
                             ImportFile(a.filename.ifBlank { a.path.orEmpty().substringAfterLast('/') }, a.type.takeIf { it.isNotBlank() }, file)
                         },
                     )
@@ -438,7 +449,7 @@ object MemoZip {
                 }
             }
             if (out.isEmpty() && existing == 0 && comments == 0) throw NotAMemoZip()
-            Plan(out, existing, comments, memosFormat, m?.exportTime?.takeIf { memosFormat }, scratch)
+            Plan(out, existing, comments, unread, memosFormat, m?.exportTime?.takeIf { memosFormat }, scratch)
         } catch (e: Throwable) {
             scratch.deleteRecursively()
             if (e is java.util.zip.ZipException) throw NotAMemoZip()

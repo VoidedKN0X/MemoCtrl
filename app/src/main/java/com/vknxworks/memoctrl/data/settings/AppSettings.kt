@@ -1,26 +1,28 @@
 package com.vknxworks.memoctrl.data.settings
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.vknxworks.memoctrl.data.api.ApiJson
+import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.data.UNREADABLE
+import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.data.appPrefs
 import com.vknxworks.memoctrl.data.lock.LockVault
 import com.vknxworks.memoctrl.data.model.MemoLocation
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.security.MessageDigest
-import androidx.annotation.StringRes
-import com.vknxworks.memoctrl.R
 
 enum class ThemeChoice(@StringRes val label: Int) {
     SYSTEM(R.string.theme_system),
@@ -127,6 +129,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     /** The stored settings, without [settings]' placeholder defaults at start-up. */
     val stored: Flow<AppSettings> = context.appPrefs.data.map { it.toSettings() }
+
+    /** The saved settings, or null while they can't be read. Waits for them after a start. */
+    suspend fun known(): AppSettings? = merge(stored, unreadable.filter { it }.map { null }).first()
 
     private fun Preferences.toSettings() = AppSettings(
         theme = enumOr(this[K.theme], ThemeChoice.SYSTEM),

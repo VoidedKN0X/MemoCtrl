@@ -4,6 +4,14 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.5 (2026-12-25)
+
+Checked before this release was published, on a Samsung Galaxy S9 with test builds shrunk like the released ones, made-up memos kept on the phone only, and without a crash. By tapping: importing a ZIP file in which one of three memos and one attached file were missing, where 0.16.4 only said "2 memos" and this version also says that 2 are skipped, and brought the two memos in; updating from 0.16.4 with the app lock on, where the memos stayed; turning the lock off and on again; and, with stand-ins for a PIN whose key the phone lost and for the fingerprint, the way back in with the fingerprint and a new PIN, with the memos still there. **Only read in the code:** that a settings file waits for your settings when Android closed MemoCtrl behind the file page. **Not tried:** a real fingerprint, and a server with this version.
+
+### Fixed
+- **Importing a ZIP file says what it can't bring in.** A memo or attached file that is too big, or not whole in the ZIP file, was left out without a word. The question before the import now says how many there are.
+- **A settings file is never made with the standard settings in place of yours.** That could happen when Android had closed MemoCtrl while you picked the file. MemoCtrl now waits until your settings have been read, and makes no file when they can't be.
+
 ## v0.16.4 (2026-12-25)
 
 Checked before this release was published, on a Samsung Galaxy S9 with test builds shrunk like the released ones, made-up memos and a stand-in for a Memos server; no crash was logged. The text of deleted memos was searched for in all of MemoCtrl's files. With 0.16.3 it was still there after signing out and after "Forgot PIN?", also after a restart; with this version it was in none of them, and also not after signing out of one account while another stayed. After updating from 0.16.3 without an account, the text left by that version was gone at the first start, that cleaning wasn't done again at the next one, and signing in at the same moment worked. Also tried: updating from 0.16.3 with the app lock on and a memo that wasn't sent yet, which then arrived once, and turning the lock off and on again. **Only in automatic tests:** the cleaning waits while the accounts or settings can't be read, and is tried again after it failed. **Not tried:** a full storage, a real Memos server and a real fingerprint.

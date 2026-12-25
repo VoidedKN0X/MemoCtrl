@@ -568,6 +568,10 @@
         <item quantity="one">%1$d Memo ist schon vorhanden und wird übersprungen.</item>
         <item quantity="other">%1$d Memos sind schon vorhanden und werden übersprungen.</item>
     </plurals>
+    <plurals name="zip_import_unread">
+        <item quantity="one">%1$d Memo oder Datei lässt sich nicht lesen und wird übersprungen: zu groß oder nicht vollständig in der ZIP-Datei.</item>
+        <item quantity="other">%1$d Memos oder Dateien lassen sich nicht lesen und werden übersprungen: zu groß oder nicht vollständig in der ZIP-Datei.</item>
+    </plurals>
     <plurals name="zip_import_comments">
         <item quantity="one">%1$d Kommentar wird übersprungen: Kommentare kann nur die Memos-Website importieren.</item>
         <item quantity="other">%1$d Kommentare werden übersprungen: Kommentare kann nur die Memos-Website importieren.</item>

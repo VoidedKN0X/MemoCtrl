@@ -568,6 +568,10 @@
         <item quantity="one">%1$d mémo est déjà ici et est ignoré.</item>
         <item quantity="other">%1$d mémos sont déjà ici et sont ignorés.</item>
     </plurals>
+    <plurals name="zip_import_unread">
+        <item quantity="one">%1$d mémo ou fichier est illisible et sera ignoré : trop gros, ou incomplet dans le fichier ZIP.</item>
+        <item quantity="other">%1$d mémos ou fichiers sont illisibles et seront ignorés : trop gros, ou incomplets dans le fichier ZIP.</item>
+    </plurals>
     <plurals name="zip_import_comments">
         <item quantity="one">%1$d commentaire est ignoré : seul le site web de Memos peut importer des commentaires.</item>
         <item quantity="other">%1$d commentaires sont ignorés : seul le site web de Memos peut importer des commentaires.</item>

@@ -127,6 +127,7 @@ private fun MemoZipGroup() {
                     )
                     if (p.existing > 0) Text(pluralStringResource(R.plurals.zip_import_existing, p.existing, p.existing))
                     if (p.comments > 0) Text(pluralStringResource(R.plurals.zip_import_comments, p.comments, p.comments))
+                    if (p.unread > 0) Text(pluralStringResource(R.plurals.zip_import_unread, p.unread, p.unread))
                     if (!p.memosFormat) Text(stringResource(R.string.zip_import_plain))
                 }
             },
@@ -160,8 +161,14 @@ private fun SettingsFileGroup() {
         val app = context.applicationContext
         // In the app's scope: leaving Settings right after picking the file doesn't cut it short.
         c.appScope.launch {
+            // Android may have ended MemoCtrl while the file was picked: never the standard settings in place of yours.
+            val mine = c.settings.known()
+            if (mine == null) {
+                withContext(Dispatchers.Main) { Toast.makeText(app, R.string.settings_unreadable_title, Toast.LENGTH_LONG).show() }
+                return@launch
+            }
             val ok = runCatching {
-                val text = SettingsBackups.export(c.settings.settings.value, BuildConfig.VERSION_NAME, OffsetDateTime.now().toString())
+                val text = SettingsBackups.export(mine, BuildConfig.VERSION_NAME, OffsetDateTime.now().toString())
                 withContext(Dispatchers.IO) {
                     app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: throw java.io.IOException()
                 }

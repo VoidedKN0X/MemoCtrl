@@ -125,6 +125,10 @@
         <item quantity="one">%1$d memo is already here and is skipped.</item>
         <item quantity="other">%1$d memos are already here and are skipped.</item>
     </plurals>
+    <plurals name="zip_import_unread">
+        <item quantity="one">%1$d memo or file can\'t be read and is skipped: it is too big, or not whole in the ZIP file.</item>
+        <item quantity="other">%1$d memos or files can\'t be read and are skipped: they are too big, or not whole in the ZIP file.</item>
+    </plurals>
     <plurals name="zip_import_comments">
         <item quantity="one">%1$d comment is skipped: comments can only be imported by the Memos website.</item>
         <item quantity="other">%1$d comments are skipped: comments can only be imported by the Memos website.</item>

@@ -582,6 +582,10 @@
         <item quantity="one">%1$d memo staat hier al en wordt overgeslagen.</item>
         <item quantity="other">%1$d memo\'s staan hier al en worden overgeslagen.</item>
     </plurals>
+    <plurals name="zip_import_unread">
+        <item quantity="one">%1$d memo of bestand kan niet gelezen worden en wordt overgeslagen: te groot, of niet volledig in het ZIP-bestand.</item>
+        <item quantity="other">%1$d memo\'s of bestanden kunnen niet gelezen worden en worden overgeslagen: te groot, of niet volledig in het ZIP-bestand.</item>
+    </plurals>
     <plurals name="zip_import_comments">
         <item quantity="one">%1$d opmerking wordt overgeslagen: opmerkingen kunnen alleen door de Memos-website worden geïmporteerd.</item>
         <item quantity="other">%1$d opmerkingen worden overgeslagen: opmerkingen kunnen alleen door de Memos-website worden geïmporteerd.</item>
