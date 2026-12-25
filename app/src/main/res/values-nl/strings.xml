@@ -339,7 +339,7 @@
     <string name="error_attachments_failed">Een of meer bijlagen konden niet worden geüpload</string>
     <string name="error_cleartext_blocked">Een onversleutelde (HTTP) verbinding met %1$s geblokkeerd</string>
     <string name="error_redirect_blocked">Dit verzoek is niet doorgestuurd naar een andere server (%1$s)</string>
-    <string name="error_change_redirected">De server stuurde deze wijziging door naar een ander adres (%1$s), dus ze is niet uitgevoerd. Controleer het serveradres in MemoCtrl.</string>
+    <string name="error_change_redirected">Niet uitgevoerd: de server stuurde deze wijziging door naar een ander adres (%1$s). Controleer het serveradres in MemoCtrl.</string>
     <string name="error_read_file">Het bestand lezen is niet gelukt</string>
     <string name="attachment_remove">%1$s verwijderen</string>
     <string name="attachment">Bijlage</string>

@@ -354,6 +354,12 @@ class SessionManager(
         _ready.value = true
     }
 
+    /** Once, for who signed out with an earlier version; see [cleanOldText]. Nobody can sign in meanwhile. */
+    suspend fun cleanOldTextOnce(): Boolean = mutex.withLock {
+        if (_unreadable.value || !_ready.value || _accounts.value.isNotEmpty()) return@withLock false
+        cleanOldText(context.appPrefs, ::hasKept, db::cleanWhenEmpty)
+    }
+
     /** Not by account: nobody may know any more which there were. Also everything that couldn't be read. */
     private suspend fun deleteEverything() = eachInTurn(
         { db.deleteDamaged() },

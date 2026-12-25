@@ -375,7 +375,7 @@
     <string name="error_attachments_failed">Ein oder mehrere Anhänge konnten nicht hochgeladen werden</string>
     <string name="error_cleartext_blocked">Unverschlüsselte Verbindung (HTTP) zu %1$s blockiert</string>
     <string name="error_redirect_blocked">Weiterleitung dieser Anfrage an einen anderen Server abgelehnt (%1$s)</string>
-    <string name="error_change_redirected">Der Server hat diese Änderung an eine andere Adresse weitergeleitet (%1$s), sie wurde also nicht ausgeführt. Prüfe die Serveradresse in MemoCtrl.</string>
+    <string name="error_change_redirected">Nicht ausgeführt: Der Server hat diese Änderung an eine andere Adresse weitergeleitet (%1$s). Prüfe die Serveradresse in MemoCtrl.</string>
     <string name="error_read_file">Datei konnte nicht gelesen werden</string>
     <string name="attachment_remove">%1$s entfernen</string>
     <string name="attachment">Anhang</string>

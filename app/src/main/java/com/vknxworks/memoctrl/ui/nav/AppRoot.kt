@@ -104,7 +104,13 @@ fun AppRoot() {
         when {
             c.sessions.unreadable.collectAsStateWithLifecycle().value -> AccountsUnreadableScreen()
             !ready -> LoadingView()
-            active == null -> SignInScreen(onDone = {}, onCancel = null)
+            active == null -> {
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(1_500)
+                    c.cleanOldText()
+                }
+                SignInScreen(onDone = {}, onCancel = null)
+            }
             // Signing in again makes a new session for the same account: the pages start over with it.
             else -> key(active!!.account.key, active!!.loginLost, generation) {
                 // A first sync for this account; later ones happen whenever the app comes back.

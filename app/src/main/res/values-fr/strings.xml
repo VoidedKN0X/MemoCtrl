@@ -375,7 +375,7 @@
     <string name="error_attachments_failed">Une ou plusieurs pièces jointes n\'ont pas pu être envoyées</string>
     <string name="error_cleartext_blocked">Connexion non chiffrée (HTTP) vers %1$s bloquée</string>
     <string name="error_redirect_blocked">Transfert de cette requête vers un autre serveur refusé (%1$s)</string>
-    <string name="error_change_redirected">Le serveur a renvoyé cette modification vers une autre adresse (%1$s), elle n\'a donc pas été effectuée. Vérifiez l\'adresse du serveur dans MemoCtrl.</string>
+    <string name="error_change_redirected">Non effectué : le serveur a renvoyé cette modification vers une autre adresse (%1$s). Vérifiez l\'adresse du serveur dans MemoCtrl.</string>
     <string name="error_read_file">Impossible de lire le fichier</string>
     <string name="attachment_remove">Retirer %1$s</string>
     <string name="attachment">Pièce jointe</string>

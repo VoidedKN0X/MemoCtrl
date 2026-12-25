@@ -202,6 +202,11 @@ class AppContainer(val context: Context) {
         appScope.launch { signedOut.value = sessions.signOut(key) }
     }
 
+    /** The sign-in page has been showing for a moment. */
+    fun cleanOldText() {
+        appScope.launch { sessions.cleanOldTextOnce() }
+    }
+
     init {
         // Photos taken for a memo and attachments opened in another app are copies in the cache; the
         // memo keeps its own. Clear the ones older than a day.

@@ -404,7 +404,7 @@
     <string name="error_attachments_failed">One or more attachments couldn\'t be uploaded</string>
     <string name="error_cleartext_blocked">Blocked an unencrypted (HTTP) connection to %1$s</string>
     <string name="error_redirect_blocked">Refused to send this request on to another server (%1$s)</string>
-    <string name="error_change_redirected">The server sent this change on to another address (%1$s), so it wasn\'t carried out. Check the server address in MemoCtrl.</string>
+    <string name="error_change_redirected">Not carried out: the server sent this change on to another address (%1$s). Check the server address in MemoCtrl.</string>
     <string name="error_read_file">Couldn\'t read the file</string>
 
     <!-- Attachments -->

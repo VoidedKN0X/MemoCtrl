@@ -3,6 +3,7 @@ package com.vknxworks.memoctrl.data
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vknxworks.memoctrl.data.auth.AccountsCopy
+import com.vknxworks.memoctrl.data.auth.cleanOldText
 import com.vknxworks.memoctrl.data.auth.readAccounts
 import com.vknxworks.memoctrl.data.db.DatabaseFiles
 import com.vknxworks.memoctrl.data.files.FileStorage
@@ -205,5 +206,52 @@ class UnreadableTest {
         withPrefs { it.edit { p -> p[key] = "mine" }; it.data.first(); assertFalse(it.hasKept()) }
         withPrefs { it.edit { p -> p[stringPreferencesKey("accounts${UNREADABLE}1")] = "x" }; it.data.first(); assertTrue(it.hasKept()) }
         withPrefs { it.edit { p -> p.clear() }; it.data.first(); assertFalse(it.hasKept()); File(dir, file.name + ".unreadable-1").writeText("x"); assertTrue(it.hasKept()); it.deleteKept(); assertFalse(it.hasKept()) }
+    }
+
+    @Test fun severalTriesThenTheFailure() = runBlocking {
+        var n = 0
+        assertEquals("ok", severalTimes(5, 1) { if (++n < 3) throw java.io.IOException("busy") else "ok" })
+        assertEquals(3, n)
+        n = 0
+        assertTrue(runCatching { severalTimes(5, 1) { n++; throw java.io.IOException("busy") } }.exceptionOrNull() is java.io.IOException)
+        assertEquals(5, n)
+        n = 0
+        assertTrue(runCatching { severalTimes(5, 1) { n++; throw kotlinx.coroutines.CancellationException() } }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertEquals(1, n)
+    }
+
+    /** Cleaning the database file once, after an earlier version left text of deleted memos in it. */
+    private val one = """[{"host":"https://memos.example.org","api":"V1","remoteIdentifier":"users/1","username":"alice","tokenEnc":"x"}]"""
+
+    @Test fun oldTextIsCleanedOnceWhenSignedOutEverywhere() {
+        var n = 0
+        withPrefs { it.edit { p -> p[key] = "[]" }; assertTrue(cleanOldText(it, { false }) { n++; true }); assertFalse(cleanOldText(it, { false }) { n++; true }) }
+        withPrefs { assertFalse(cleanOldText(it, { false }) { n++; true }) }
+        assertEquals("not at every start", 1, n)
+    }
+
+    @Test fun oldTextIsLeftWithAnAccountOrWhenTheListSaysNothing() = withPrefs { s ->
+        // A new app, one account, and three lists that can't be read.
+        for (list in listOf(null, one, one.dropLast(4), "[{", "")) {
+            s.edit { p -> if (list == null) p.remove(key) else p[key] = list }
+            assertFalse("$list", cleanOldText(s, { false }) { error("cleaned") })
+        }
+        s.edit { it[key] = "[]" }
+        assertFalse("something is kept", cleanOldText(s, { true }) { error("cleaned") })
+        assertTrue("none of them counted as done", cleanOldText(s, { false }) { true })
+    }
+
+    @Test fun oldTextWaitsWhileTheSettingsCantBeRead() = damaged({ it.copyOf(it.size - 3) }) { s, whole, _ ->
+        assertFalse(cleanOldText(s, { false }) { error("cleaned") })
+        file.writeBytes(whole)
+        s.tryAgain()
+    }
+
+    @Test fun oldTextIsTriedAgainUntilItWorked() = withPrefs { s ->
+        s.edit { it[key] = "[]" }
+        assertFalse("memos left", cleanOldText(s, { false }) { false })
+        assertFalse("database busy or phone full", cleanOldText(s, { false }) { throw java.io.IOException("busy") })
+        assertTrue(runCatching { cleanOldText(s, { false }) { throw kotlinx.coroutines.CancellationException() } }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertTrue(cleanOldText(s, { false }) { true })
     }
 }

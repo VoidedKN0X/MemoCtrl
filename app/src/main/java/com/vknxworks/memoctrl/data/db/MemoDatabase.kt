@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
 import com.vknxworks.memoctrl.R
+import com.vknxworks.memoctrl.data.severalTimes
 import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.str
 import com.vknxworks.memoctrl.data.model.MemoEntity
@@ -552,6 +553,31 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
         return count
     }
 
+    /**
+     * SQLite only marks deleted rows as free: their text stays in the file and in "-wal". This writes the file anew with
+     * what is left, and empties "-wal". A list that is just being read can be in the way for a moment, so it is tried
+     * for about two seconds. Throws when it didn't work.
+     */
+    private suspend fun leaveNoText() = severalTimes(5, 400) {
+        io {
+            execSQL("VACUUM")
+            rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use {
+                if (!it.moveToFirst() || it.getInt(0) != 0) throw java.io.IOException("the deleted memos are still in the file")
+            }
+        }
+    }
+
+    /** Takes the text of memos deleted earlier out of the file. False, and nothing done, when there is still a memo or attachment. */
+    suspend fun cleanWhenEmpty(): Boolean {
+        val empty = io {
+            listOf("memos", "resources", "pending_creates", "pending_uploads").all { table ->
+                rawQuery("SELECT count(*) FROM $table", null).use { it.moveToFirst() && it.getInt(0) == 0 }
+            }
+        }
+        if (empty) leaveNoText()
+        return empty
+    }
+
     /** Every memo and attachment of every account, also of accounts nobody knows any more. Throws when one stays. */
     suspend fun deleteEverything() {
         io {
@@ -566,6 +592,7 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
                 if (!it.moveToFirst() || it.getInt(0) != 0) throw java.io.IOException("$table isn't empty")
             }
         }
+        leaveNoText()
         changed()
     }
 
@@ -579,6 +606,13 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             } finally {
                 endTransaction()
             }
+        }
+        // The memos are gone, that stands. Writing the file anew needs room for a copy of the other accounts' memos.
+        try {
+            leaveNoText()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
         changed()
     }
