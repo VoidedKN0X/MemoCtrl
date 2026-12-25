@@ -12,9 +12,14 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,6 +32,7 @@ import java.time.OffsetDateTime
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import com.vknxworks.memoctrl.R
+import com.vknxworks.memoctrl.data.net.RedirectGuard
 import com.vknxworks.memoctrl.str
 
 val ApiJson = Json {
@@ -41,6 +47,11 @@ class ApiException(message: String, val status: Int = 0, val generic: Boolean = 
     val isUnauthorized: Boolean get() = status == 401 || status == 403
 }
 
+/** A change went to the server and no answer came: it may have been carried out or not. */
+class NoAnswerException(cause: IOException) : IOException(cause.message, cause) {
+    override val message: String? get() = runCatching { str(R.string.error_no_answer) }.getOrDefault(super.message)
+}
+
 /** Signing out asked the server to end the app's access token, it said it did, and it still accepts it. */
 class TokenKeptException : IOException("token kept")
 
@@ -53,6 +64,16 @@ class LoginLostException : IOException(str(R.string.login_lost_body))
 
 @Serializable
 private data class ErrorBody(val message: String? = null, val error: String? = null)
+
+private const val MAX_REDIRECTS = 5
+
+/** [to] is [from] with https in place of http, and nothing else about it is different. */
+internal fun movedToHttps(from: HttpUrl, to: HttpUrl): Boolean =
+    RedirectGuard.sameServer(to, from) && !from.isHttps && to.isHttps && to.encodedPath == from.encodedPath && to.encodedQuery == from.encodedQuery
+
+internal fun emptyOrJson(text: String): Boolean = text.isBlank() || runCatching { ApiJson.parseToJsonElement(text.trimStart('\uFEFF')) }
+    // Lenient reading takes a bare word for a text; Memos never answers with one.
+    .getOrNull()?.let { it !is JsonPrimitive || it.isString && text.trim().startsWith('"') || it.booleanOrNull != null || it is JsonNull || it.doubleOrNull != null } == true
 
 private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -78,11 +99,38 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
 suspend fun OkHttpClient.fetchText(request: Request): String = fetchWithHeaders(request).first
 
 /** Like [fetchText], and also hands back the answer's headers (for sign-in cookies). */
-suspend fun OkHttpClient.fetchWithHeaders(request: Request): Pair<String, okhttp3.Headers> {
-    newCall(request).await().use { response ->
+suspend fun OkHttpClient.fetchWithHeaders(request: Request, redirects: Int = 0): Pair<String, okhttp3.Headers> {
+    // A change is sent once (see Once); only reads are asked again by OkHttp when a connection turns out to be dead.
+    val once = if (request.method == "GET" || request.method == "HEAD") null else request.body?.let { Once(it) } ?: Once()
+    val answer = try {
+        newCall(if (once == null) request else request.newBuilder().method(request.method, once).build()).await()
+    } catch (e: IOException) {
+        throw if (once?.sent == true) NoAnswerException(e) else e
+    }
+    // OkHttp doesn't pass a body that is sent once on to another address of the same server. That is a new request.
+    if (once != null && (answer.code == 307 || answer.code == 308) && redirects < MAX_REDIRECTS) {
+        val next = answer.header("Location")?.let { answer.request.url.resolve(it) }
+        answer.close()
+        if (next == null || !RedirectGuard.sameServer(next, request.url)) throw IOException(str(R.string.error_redirect_blocked, next?.host.orEmpty()))
+        return fetchWithHeaders(request.newBuilder().url(next).build(), redirects + 1)
+    }
+    // After a 301, 302 or 303 OkHttp asks the new address with a GET. That answer says nothing about the change.
+    if (once != null && answer.request.method != request.method) {
+        val hops = generateSequence(answer) { it.priorResponse }.toList().reversed()
+        val next = hops[1].request.url
+        answer.close()
+        // Only the move from http to https of this very address is one where the change belongs at the new one.
+        if (hops[0].code != 303 && redirects < MAX_REDIRECTS && movedToHttps(request.url, next)) return fetchWithHeaders(request.newBuilder().url(next).build(), redirects + 1)
+        throw ApiException(str(R.string.error_change_redirected, next.host + next.encodedPath), hops[0].code)
+    }
+    answer.use { response ->
         // Reading the body reads from the network (only its first few kilobytes come with the headers): never on the
         // main thread, where Android ends it with NetworkOnMainThreadException.
-        val text = withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
+        val text = try {
+            withContext(Dispatchers.IO) { response.body?.string().orEmpty() }
+        } catch (e: IOException) {
+            throw if (once != null) NoAnswerException(e) else e
+        }
         if (!response.isSuccessful) {
             val message = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull()
                 ?.let { it.message ?: it.error }
@@ -94,6 +142,8 @@ suspend fun OkHttpClient.fetchWithHeaders(request: Request): Pair<String, okhttp
                 generic = true,
             )
         }
+        // A web page with "200 OK", such as a proxy's sign-in page, isn't Memos saying that a change was made.
+        if (once != null && !emptyOrJson(text)) throw ApiException(str(R.string.error_not_memos), response.code)
         return text to response.headers
     }
 }

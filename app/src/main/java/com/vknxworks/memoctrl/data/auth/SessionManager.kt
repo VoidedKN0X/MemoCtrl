@@ -1,7 +1,6 @@
 package com.vknxworks.memoctrl.data.auth
 
 import android.net.Uri
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vknxworks.memoctrl.data.api.ApiException
 import com.vknxworks.memoctrl.data.api.ApiJson
@@ -10,7 +9,9 @@ import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.api.MemosV0
 import com.vknxworks.memoctrl.data.api.MemosV1
 import com.vknxworks.memoctrl.data.api.TokenKeptException
-import com.vknxworks.memoctrl.data.appDataStore
+import com.vknxworks.memoctrl.data.UNREADABLE
+import com.vknxworks.memoctrl.data.appPrefs
+import com.vknxworks.memoctrl.data.eachInTurn
 import com.vknxworks.memoctrl.data.db.MemoDatabase
 import com.vknxworks.memoctrl.data.files.FileStorage
 import com.vknxworks.memoctrl.data.lock.LockVault
@@ -198,22 +199,58 @@ class SessionManager(
         scope.launch { load() }
     }
 
-    private suspend fun load() = mutex.withLock {
-        val prefs = context.appDataStore.data.first()
-        val list = prefs[accountsKey]?.let {
-            runCatching { ApiJson.decodeFromString(ListSerializer(Account.serializer()), it) }.getOrNull()
-        }.orEmpty()
-        _accounts.value = list
+    private val copy = AccountsCopy(java.io.File(context.noBackupFilesDir, "accounts.json"))
+
+    private val _unreadable = MutableStateFlow(false)
+
+    /** The list of accounts is there but can't be read. Nothing is written over it, and nobody is asked to sign in. */
+    val unreadable: StateFlow<Boolean> = _unreadable.asStateFlow()
+
+    private suspend fun load() = mutex.withLock { loadLocked() }
+
+    private suspend fun loadLocked() {
+        val stored = context.appPrefs.data.first()[accountsKey]
+        val copied = withContext(Dispatchers.IO) { copy.read() }
+        val read = readAccounts(stored, copied)
+        _unreadable.value = read == null
+        if (read == null) return
+        if (read.fromCopy) {
+            setAside(stored)
+            persist(read.list, context.appPrefs.data.first()[activeKey])
+        } else if (stored != null && stored != copied) {
+            withContext(Dispatchers.IO) { copy.write(stored) }
+        }
+        _accounts.value = read.list
         // With the app lock on, the login can only be decrypted after unlocking; onUnlocked() continues.
-        if (vault.enabled && !vault.isOpen) return@withLock
+        if (vault.enabled && !vault.isOpen) return
         runCatching { renewKeys() }
         activateSaved()
         _ready.value = true
     }
 
+    /** What can't be read is kept beside the new list, never written over. */
+    private suspend fun setAside(stored: String?) {
+        if (stored != null) context.appPrefs.edit { it[stringPreferencesKey("accounts$UNREADABLE" + System.currentTimeMillis())] = stored }
+    }
+
+    /** "Try again" on the page that says the accounts can't be read. */
+    suspend fun readAgain() = load()
+
+    /** The user's own choice there: the list is kept aside, and the app starts at signing in. */
+    suspend fun startWithoutAccounts() = mutex.withLock {
+        if (!_unreadable.value) return@withLock
+        setAside(context.appPrefs.data.first()[accountsKey])
+        persist(emptyList(), null)
+        loadLocked()
+    }
+
+    /** A new database took the place of a damaged one: the account starts over with it and gets its memos from the server. */
+    suspend fun reopen() = mutex.withLock { if (!vault.enabled || vault.isOpen) activateSaved() }
+
     private suspend fun activateSaved() {
-        val activeKeyValue = context.appDataStore.data.first()[activeKey]
+        val activeKeyValue = context.appPrefs.data.first()[activeKey]
         val list = _accounts.value
+        db.check(expected = list.isNotEmpty())
         val acc = list.firstOrNull { it.key == activeKeyValue } ?: list.firstOrNull()
         if (acc != null) activate(acc) else _active.value = null
     }
@@ -242,6 +279,8 @@ class SessionManager(
     fun onUnlocked() {
         scope.launch {
             mutex.withLock {
+                // The first page says that they can't be read.
+                if (_unreadable.value) return@withLock
                 // If the app stopped between turning the lock on and sealing the logins, they are still only
                 // Keystore-encrypted: seal them now.
                 runCatching { sealUnsealed() }
@@ -262,7 +301,7 @@ class SessionManager(
             acc.copy(tokenEnc = KeystoreCrypto.encrypt(inner))
         }
         if (list == _accounts.value) return
-        persist(list, context.appDataStore.data.first()[activeKey])
+        persist(list, context.appPrefs.data.first()[activeKey])
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
@@ -278,7 +317,7 @@ class SessionManager(
             acc.copy(tokenEnc = KeystoreCrypto.encrypt(sealed))
         }
         if (!changed) return
-        persist(list, context.appDataStore.data.first()[activeKey])
+        persist(list, context.appPrefs.data.first()[activeKey])
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
@@ -288,7 +327,7 @@ class SessionManager(
             val token = tokenOf(acc) ?: return@map acc
             acc.copy(tokenEnc = storeToken(token))
         }
-        persist(list, context.appDataStore.data.first()[activeKey])
+        persist(list, context.appPrefs.data.first()[activeKey])
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
@@ -298,23 +337,34 @@ class SessionManager(
             val token = tokenOf(acc) ?: return@map acc
             acc.copy(tokenEnc = withContext(Dispatchers.Default) { KeystoreCrypto.encrypt(token) })
         }
-        persist(list, context.appDataStore.data.first()[activeKey])
+        persist(list, context.appPrefs.data.first()[activeKey])
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
-    /** "Forgot PIN?": deletes every account and what's kept for it on the phone. Tokens can't be revoked. */
+    /**
+     * "Forgot PIN?": deletes every account and what's kept for it on the phone. Tokens can't be revoked. Throws an IOException
+     * when something stayed; a second try deletes that too, although the accounts are gone by then.
+     */
     suspend fun forgetAllAccounts() = mutex.withLock {
+        persist(emptyList(), null, removing = true)
         _active.value?.repo?.close()
         _active.value = null
-        val keys = _accounts.value.map { it.key }
-        persist(emptyList(), null)
-        for (key in keys) {
-            db.deleteAccount(key)
-            files.deleteAccountFiles(key)
-            settings.clearDraft(key)
-        }
+        _unreadable.value = false
+        deleteEverything()
         _ready.value = true
     }
+
+    /** Not by account: nobody may know any more which there were. Also everything that couldn't be read. */
+    private suspend fun deleteEverything() = eachInTurn(
+        { db.deleteDamaged() },
+        { db.deleteEverything() },
+        { withContext(Dispatchers.IO) { files.deleteEverything() } },
+        { context.appPrefs.edit { p -> p.asMap().keys.filter { it.name.startsWith("accounts$UNREADABLE") }.forEach { p.remove(it) } } },
+        { settings.clearAllDrafts() },
+    )
+
+    /** Something that couldn't be read is still kept: whoever deletes everything is told that it goes too. */
+    fun hasKept(): Boolean = db.hasKept() || context.appPrefs.hasKept()
 
     private fun clientFor(
         api: ServerApi,
@@ -550,20 +600,48 @@ class SessionManager(
 
     suspend fun switchTo(key: String) = mutex.withLock {
         val acc = _accounts.value.firstOrNull { it.key == key } ?: return@withLock
-        context.appDataStore.edit { it[activeKey] = key }
+        context.appPrefs.edit { it[activeKey] = key }
         activate(acc)
     }
 
     /**
      * Signs out of [key] and deletes everything kept on the phone for it: memos, attachments, draft.
-     * A token the app made at password sign-in is revoked on the server too (when it can be reached).
-     * True when the server still accepts that token afterwards (see [MemosV1.revokeToken]), so it can be said.
+     * A token the app made at password sign-in is revoked on the server too (when it can be reached), after the account is
+     * gone from the phone: the other way round could leave an account that looks fine and no longer works.
      */
-    suspend fun signOut(key: String): Boolean = mutex.withLock {
+    suspend fun signOut(key: String): SignedOut = mutex.withLock {
+        val acc = _accounts.value.firstOrNull { it.key == key }
+        // Read before it goes; it is only in memory from then on.
+        val token = acc?.takeIf { it.tokenId != null }?.let { tokenOf(it) }
+        val remaining = _accounts.value.filterNot { it.key == key }
+        val wasActive = _active.value?.account?.key == key
+        val nextActive = if (wasActive) remaining.firstOrNull() else _active.value?.account
+        try {
+            persist(remaining, nextActive?.key, removing = true)
+        } catch (_: java.io.IOException) {
+            return@withLock SignedOut.NOT_SAVED
+        }
+        if (wasActive) {
+            _active.value?.repo?.close()
+            if (nextActive != null) activate(nextActive) else _active.value = null
+        }
+        val left = try {
+            if (remaining.isEmpty()) deleteEverything()
+            else {
+                // The text of a memo you were changing is a draft of its own.
+                val drafts = listOf(key) + runCatching { db.getAllMemosForSync(key).map { SettingsRepository.editDraft(key, it.identifier) } }.getOrDefault(emptyList())
+                eachInTurn(
+                    { db.deleteAccount(key) },
+                    { files.deleteAccountFiles(key) },
+                    { settings.clearDrafts(drafts) },
+                )
+            }
+            false
+        } catch (_: java.io.IOException) {
+            true
+        }
         var kept = false
-        _accounts.value.firstOrNull { it.key == key }?.let { acc ->
-            val id = acc.tokenId ?: return@let
-            val token = tokenOf(acc) ?: return@let
+        if (acc != null && token != null) acc.tokenId?.let { id ->
             kotlinx.coroutines.withTimeoutOrNull(5_000) {
                 try {
                     clientFor(acc.api, acc.host, token, acc.remoteIdentifier, acc.serverVersion).revokeToken(id)
@@ -572,23 +650,16 @@ class SessionManager(
                 } catch (e: TokenKeptException) {
                     kept = true
                 } catch (_: Exception) {
-                    // The server can't be reached or refuses: signing out on the phone goes on.
+                    // The server can't be reached or refuses: you're signed out on the phone all the same.
                 }
             }
         }
-        val remaining = _accounts.value.filterNot { it.key == key }
-        val wasActive = _active.value?.account?.key == key
-        if (wasActive) _active.value?.repo?.close()
-        val nextActive = if (wasActive) remaining.firstOrNull() else _active.value?.account
-        persist(remaining, nextActive?.key)
-        if (wasActive) {
-            if (nextActive != null) activate(nextActive) else _active.value = null
-        }
-        db.deleteAccount(key)
-        files.deleteAccountFiles(key)
-        settings.clearDraft(key)
-        kept
+        if (left) SignedOut.SOMETHING_LEFT else if (kept) SignedOut.TOKEN_KEPT else SignedOut.DONE
     }
+
+    /** [NOT_SAVED]: still signed in, nothing changed. [SOMETHING_LEFT]: signed out, but not everything is off the phone.
+     * [TOKEN_KEPT]: the server still accepts the token (see [MemosV1.revokeToken]). */
+    enum class SignedOut { DONE, TOKEN_KEPT, SOMETHING_LEFT, NOT_SAVED }
 
     /** Remembers that the user chose to sync with a server version newer than the app knows. */
     suspend fun acceptVersion(version: String) = mutex.withLock {
@@ -677,11 +748,18 @@ class SessionManager(
         _active.value = ActiveSession(acc, token.orEmpty(), repo, loginLost = token == null)
     }
 
-    private suspend fun persist(list: List<Account>, activeKeyValue: String?) {
-        _accounts.value = list
-        context.appDataStore.edit { prefs ->
-            prefs[accountsKey] = ApiJson.encodeToString(ListSerializer(Account.serializer()), list)
+    /**
+     * Saves the accounts. Throws an IOException when that isn't possible, with nothing changed for the app. [removing]: the
+     * second copy first, and it counts: an account that is still in there would come back once the first is damaged.
+     */
+    private suspend fun persist(list: List<Account>, activeKeyValue: String?, removing: Boolean = false) {
+        val text = ApiJson.encodeToString(ListSerializer(Account.serializer()), list)
+        if (removing && !withContext(Dispatchers.IO) { copy.write(text) }) throw java.io.IOException("the copy of the accounts can't be written")
+        context.appPrefs.edit { prefs ->
+            prefs[accountsKey] = text
             if (activeKeyValue != null) prefs[activeKey] = activeKeyValue else prefs.remove(activeKey)
         }
+        _accounts.value = list
+        if (!removing) withContext(Dispatchers.IO) { copy.write(text) }
     }
 }

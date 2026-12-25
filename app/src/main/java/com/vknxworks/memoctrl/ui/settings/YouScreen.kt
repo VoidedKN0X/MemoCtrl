@@ -227,9 +227,11 @@ fun YouScreen() {
     }
 
     if (confirmSignOut) {
+        // Signing out of the last account deletes everything of this app, also what couldn't be read.
+        val kept = if (remember { c.sessions.accounts.value.size <= 1 && c.sessions.hasKept() }) "\n\n" + stringResource(R.string.forget_kept) else ""
         if (acc.isLocal) ConfirmDialog(
             stringResource(R.string.local_remove_title),
-            stringResource(R.string.local_remove_body),
+            stringResource(R.string.local_remove_body) + kept,
             stringResource(R.string.local_remove),
             onDismiss = { confirmSignOut = false },
         ) {
@@ -237,8 +239,8 @@ fun YouScreen() {
             c.signOut(acc.key)
         } else ConfirmDialog(
             stringResource(R.string.sign_out_title, acc.serverName),
-            if (status.unsyncedCount > 0) pluralStringResource(R.plurals.sign_out_unsynced, status.unsyncedCount, status.unsyncedCount)
-            else stringResource(R.string.sign_out_body),
+            (if (status.unsyncedCount > 0) pluralStringResource(R.plurals.sign_out_unsynced, status.unsyncedCount, status.unsyncedCount)
+            else stringResource(R.string.sign_out_body)) + kept,
             stringResource(R.string.sign_out),
             onDismiss = { confirmSignOut = false },
         ) {

@@ -3,14 +3,21 @@ package com.vknxworks.memoctrl.data.db
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
+import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.data.api.ApiJson
+import com.vknxworks.memoctrl.str
 import com.vknxworks.memoctrl.data.model.MemoEntity
+import com.vknxworks.memoctrl.data.sync.PendingCreate
 import com.vknxworks.memoctrl.data.model.MemoLocation
 import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.ResourceEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,11 +26,127 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val NAME = "memoctrl.db"
+
+/** Every table, what points to another one first. */
+private val ALL = listOf("pending_uploads", "pending_creates", "resources", "memos")
+
+/** The memos on this phone can't be read now; the first screen says so. */
+class MemosUnreadableException : java.io.IOException(str(R.string.memos_unreadable_title))
+
 /**
  * The memos and attachments kept on the phone, for every signed-in account. Plain SQLite, so the app
  * works offline and nothing needs a code generator. Every write bumps [changes], which screens watch.
  */
-class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", null, 1) {
+class MemoDatabase private constructor(context: Context, private val onDamage: Damage) : SQLiteOpenHelper(context, NAME, null, 1, onDamage) {
+    constructor(context: Context) : this(context, Damage(DatabaseFiles(context.getDatabasePath(NAME))))
+
+    /** Why the memos can't be read. With [damaged] it's the file; otherwise only a read that failed. */
+    data class Problem(val damaged: Boolean)
+
+    /** Called by SQLite in place of Android's own handler, which deletes a damaged database. This one never does. */
+    private class Damage(val files: DatabaseFiles) : DatabaseErrorHandler {
+        val problem = MutableStateFlow<Problem?>(null)
+
+        override fun onCorruption(db: SQLiteDatabase) {
+            // Damage found while it is open: copied before it closes, as closing can still move "-wal" into the damaged file.
+            files.keep()
+            problem.value = Problem(damaged = true)
+            runCatching { db.close() }
+        }
+    }
+
+    /** Set while the memos can't be read. Nothing is read, written or synced meanwhile. */
+    val problem: StateFlow<Problem?> = onDamage.problem.asStateFlow()
+
+    /** Goes up when a new database takes the place of a damaged one: the pages start over. */
+    private val _generation = MutableStateFlow(0)
+    val generation: StateFlow<Int> = _generation.asStateFlow()
+
+    /**
+     * Whether the database opens and its tables are known. [expected] tells that there are accounts, so that a file
+     * without anything in it is one that lost its contents.
+     */
+    suspend fun check(expected: Boolean): Boolean = withContext(Dispatchers.IO) {
+        val file = java.io.File(dbPath)
+        if (expected && file.exists() && file.length() == 0L) {
+            onDamage.files.keep()
+            onDamage.problem.value = Problem(damaged = true)
+            return@withContext false
+        }
+        try {
+            opened().rawQuery("SELECT count(*) FROM memos", null).use { it.moveToFirst() }
+            if (onDamage.problem.value != null) {
+                onDamage.files.readAgain()
+                onDamage.problem.value = null
+            }
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is SQLiteDatabaseCorruptException) onDamage.files.keep()
+            onDamage.problem.value = Problem(damaged = e is SQLiteDatabaseCorruptException || onDamage.problem.value?.damaged == true)
+            false
+        }
+    }
+
+    /** The user's own choice: the damaged database is kept under another name and an empty one takes its place. */
+    suspend fun startNew() = withContext(Dispatchers.IO) {
+        if (onDamage.problem.value?.damaged != true) return@withContext
+        close()
+        onDamage.files.makeRoom()
+    }
+
+    /** Everything on the phone is being deleted, so a damaged database and its copies are too. */
+    suspend fun deleteDamaged() = withContext(Dispatchers.IO) {
+        if (onDamage.problem.value?.damaged == true) {
+            close()
+            onDamage.files.makeRoom()
+            onDamage.problem.value = null
+        }
+        onDamage.files.deleteKept()
+    }
+
+    /** Memos that MemoCtrl can't read are still kept: whoever deletes everything is told that they go too. */
+    fun hasKept(): Boolean = onDamage.problem.value != null || onDamage.files.hasKept()
+
+    fun nextGeneration() = _generation.update { it + 1 }
+
+    /** For what a page shows: while the memos can't be read there is nothing to answer, so the page waits. */
+    suspend fun <T> orWait(read: suspend () -> T): T = try {
+        read()
+    } catch (_: MemosUnreadableException) {
+        awaitCancellation()
+    }
+
+    @Volatile private var beganWell = false
+
+    /** The open database. A file that doesn't begin as one is left closed, as it is. */
+    private fun opened(): SQLiteDatabase {
+        if (!beganWell) {
+            if (!onDamage.files.beginsWell()) throw SQLiteDatabaseCorruptException("not a database")
+            beganWell = true
+        }
+        return writableDatabase
+    }
+
+    /** Runs [block], and never while the memos can't be read. */
+    private fun <T> guarded(block: () -> T): T {
+        if (onDamage.problem.value != null) throw MemosUnreadableException()
+        try {
+            return block()
+        } catch (e: Exception) {
+            if (e is SQLiteDatabaseCorruptException) {
+                onDamage.files.keep()
+                onDamage.problem.value = Problem(damaged = true)
+            }
+            // Another thread found the damage and closed the database under this one.
+            if (onDamage.problem.value != null) throw MemosUnreadableException()
+            throw e
+        }
+    }
+
+    private val dbPath: String = context.getDatabasePath(NAME).path
 
     private val _changes = MutableStateFlow(0L)
 
@@ -82,11 +205,93 @@ class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", 
         db.execSQL("CREATE INDEX resources_remote ON resources(account_key, remote_id)")
     }
 
+    /** Made here and not by a new database version, so an older version of the app still opens the database. */
+    override fun onOpen(db: SQLiteDatabase) {
+        if (db.isReadOnly) return
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS pending_creates (
+                memo_id TEXT NOT NULL PRIMARY KEY REFERENCES memos(identifier) ON DELETE CASCADE,
+                id TEXT NOT NULL,
+                content TEXT NOT NULL,
+                visibility TEXT NOT NULL,
+                attachments TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS pending_uploads (
+                resource_id TEXT NOT NULL PRIMARY KEY REFERENCES resources(identifier) ON DELETE CASCADE,
+                id TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+    }
+
+    // ---------- New memos and attachments sent without an answer ----------
+
+    /** The id an attachment was sent with before, or null when it never was. */
+    suspend fun getPendingUpload(resourceId: String): String? = io {
+        query("pending_uploads", arrayOf("id"), "resource_id = ?", arrayOf(resourceId), null, null, null).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }
+
+    suspend fun putPendingUpload(resourceId: String, id: String) {
+        io {
+            insertWithOnConflict(
+                "pending_uploads", null, ContentValues().apply { put("resource_id", resourceId); put("id", id) }, SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    suspend fun clearPendingUpload(resourceId: String) {
+        io { delete("pending_uploads", "resource_id = ?", arrayOf(resourceId)) }
+    }
+
+    suspend fun getPendingCreates(accountKey: String): List<PendingCreate> = io {
+        rawQuery("SELECT p.* FROM pending_creates p JOIN memos m ON m.identifier = p.memo_id WHERE m.account_key = ?", arrayOf(accountKey)).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    fun col(name: String) = c.getColumnIndexOrThrow(name)
+                    add(
+                        PendingCreate(
+                            memoId = c.getString(col("memo_id")),
+                            id = c.getString(col("id")),
+                            content = c.getString(col("content")),
+                            visibility = MemoVisibility.entries.firstOrNull { it.name == c.getString(col("visibility")) } ?: MemoVisibility.PRIVATE,
+                            attachments = c.getString(col("attachments")).split('\n').filterTo(HashSet()) { it.isNotEmpty() },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun putPendingCreate(p: PendingCreate) {
+        io {
+            insertWithOnConflict(
+                "pending_creates", null,
+                ContentValues().apply {
+                    put("memo_id", p.memoId)
+                    put("id", p.id)
+                    put("content", p.content)
+                    put("visibility", p.visibility.name)
+                    put("attachments", p.attachments.joinToString("\n"))
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    suspend fun clearPendingCreate(memoId: String) {
+        io { delete("pending_creates", "memo_id = ?", arrayOf(memoId)) }
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
 
     private fun changed() = _changes.update { it + 1 }
 
-    private suspend fun <T> io(block: SQLiteDatabase.() -> T): T = withContext(Dispatchers.IO) { writableDatabase.block() }
+    private suspend fun <T> io(block: SQLiteDatabase.() -> T): T = withContext(Dispatchers.IO) { guarded { opened().block() } }
 
     // ---------- Several reads and writes in one go ----------
 
@@ -150,17 +355,19 @@ class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", 
         var wrote = false
         try {
             return withContext(Dispatchers.IO) {
-                val sql = writableDatabase
-                val batch = Batch(sql)
-                sql.beginTransaction()
-                try {
-                    batch.block()
-                } finally {
-                    wrote = batch.wrote
+                guarded {
+                    val sql = opened()
+                    val batch = Batch(sql)
+                    sql.beginTransaction()
                     try {
-                        sql.setTransactionSuccessful()
+                        batch.block()
                     } finally {
-                        sql.endTransaction()
+                        wrote = batch.wrote
+                        try {
+                            sql.setTransactionSuccessful()
+                        } finally {
+                            sql.endTransaction()
+                        }
                     }
                 }
             }
@@ -320,6 +527,8 @@ class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", 
             beginTransaction()
             try {
                 for (m in memos) {
+                    // What was sent before went to another account.
+                    delete("pending_creates", "memo_id = ?", arrayOf(m.identifier))
                     if (m.isDeleted) {
                         delete("memos", "identifier = ?", arrayOf(m.identifier))
                         continue
@@ -332,6 +541,7 @@ class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", 
                     )
                     count++
                 }
+                for (r in moved) delete("pending_uploads", "resource_id = ?", arrayOf(r.identifier))
                 for (r in moved) update("resources", r.values(), "identifier = ?", arrayOf(r.identifier))
                 setTransactionSuccessful()
             } finally {
@@ -340,6 +550,23 @@ class MemoDatabase(context: Context) : SQLiteOpenHelper(context, "memoctrl.db", 
         }
         changed()
         return count
+    }
+
+    /** Every memo and attachment of every account, also of accounts nobody knows any more. Throws when one stays. */
+    suspend fun deleteEverything() {
+        io {
+            beginTransaction()
+            try {
+                for (table in ALL) delete(table, null, null)
+                setTransactionSuccessful()
+            } finally {
+                endTransaction()
+            }
+            for (table in ALL) rawQuery("SELECT count(*) FROM $table", null).use {
+                if (!it.moveToFirst() || it.getInt(0) != 0) throw java.io.IOException("$table isn't empty")
+            }
+        }
+        changed()
     }
 
     suspend fun deleteAccount(accountKey: String) {

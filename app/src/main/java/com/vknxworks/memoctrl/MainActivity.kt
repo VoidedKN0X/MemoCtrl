@@ -20,6 +20,7 @@ import com.vknxworks.memoctrl.ui.components.WindowPrivacy
 import com.vknxworks.memoctrl.ui.lock.AppLock
 import com.vknxworks.memoctrl.ui.lock.AppLockGate
 import com.vknxworks.memoctrl.ui.nav.AppRoot
+import com.vknxworks.memoctrl.ui.nav.SettingsUnreadableScreen
 import com.vknxworks.memoctrl.ui.theme.MemoCtrlTheme
 
 class MainActivity : ComponentActivity() {
@@ -47,12 +48,14 @@ class MainActivity : ComponentActivity() {
             }
             // "Hide in screenshots" (off by default); always on for signing in and the lock and PIN screens.
             val covered = (settings.appLock && !c.vault.enabled) || (c.vault.enabled && !AppLock.unlocked) || AppLock.request != null
-            val secure = settings.hideScreenshots || covered || ScreenPrivacy.forced > 0
+            val secure = settings.hideScreenshots || covered || ScreenPrivacy.forced > 0 || c.settings.unreadable.collectAsStateWithLifecycle().value
             // "Hide in recent apps" (off by default). With the app lock on, Recents always shows a blank
             // card: a preview there would show your memos without the PIN.
             WindowPrivacy(this, secure, hideRecents = settings.hideRecents || settings.appLock || c.vault.enabled)
             MemoCtrlTheme(settings.theme, settings.dynamicColor, dark = dark) {
-                AppLockGate { AppRoot() }
+                // Without its settings the app can't even know how it should look or whether it was being locked.
+                val noSettings by c.settings.unreadable.collectAsStateWithLifecycle()
+                if (noSettings) SettingsUnreadableScreen() else AppLockGate { AppRoot() }
             }
         }
     }

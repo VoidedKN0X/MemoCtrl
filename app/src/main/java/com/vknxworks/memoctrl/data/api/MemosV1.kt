@@ -466,6 +466,7 @@ class MemosV1(
         resourceRemoteIds: List<String>,
         createdAt: Instant?,
         location: MemoLocation?,
+        id: String?,
     ): RemoteMemo {
         val body = V1CreateMemo(
             content = content,
@@ -475,7 +476,7 @@ class MemosV1(
             location = location,
         )
         val json = ApiJson.encodeToString(V1CreateMemo.serializer(), body)
-        return convert(routed { http.fetchJson(request(api("memos").build()).post(jsonBody(json)).build(), V1Memo.serializer()) })
+        return convert(routed { http.fetchJson(request(api("memos").apply { id?.let { addQueryParameter("memoId", it) } }.build()).post(jsonBody(json)).build(), V1Memo.serializer()) })
     }
 
     override suspend fun updateMemo(
@@ -517,6 +518,7 @@ class MemosV1(
         contentLength: Long?,
         openInputStream: () -> InputStream,
         memoRemoteId: String?,
+        id: String?,
     ): RemoteResource {
         return convert(
             routed {
@@ -527,9 +529,17 @@ class MemosV1(
                     rawLength = contentLength,
                     openInputStream = openInputStream,
                 )
-                http.fetchJson(request(api("attachments").build()).post(body).build(), V1Attachment.serializer())
+                http.fetchJson(request(api("attachments").apply { id?.let { addQueryParameter("attachmentId", it) } }.build()).post(body).build(), V1Attachment.serializer())
             },
         )
+    }
+
+    override suspend fun findResource(id: String): RemoteResource? = try {
+        convert(routed { http.fetchJson(request(api("attachments").addPathSegment(id).build()).build(), V1Attachment.serializer()) })
+            .takeIf { idOf(it.remoteId) == id }
+    } catch (e: ApiException) {
+        // Older servers can refuse the question itself; then it is sent again, never held up for good.
+        if (e.status in setOf(400, 404, 405, 410)) null else throw e
     }
 
     override suspend fun deleteResource(remoteId: String) {

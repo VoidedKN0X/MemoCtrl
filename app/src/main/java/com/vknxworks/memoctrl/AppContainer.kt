@@ -110,23 +110,32 @@ class AppContainer(val context: Context) {
 
     /** Turns the app lock off (after the PIN was confirmed): logins go back to Keystore-only encryption. */
     suspend fun disableLock(): Unit = withContext(NonCancellable) {
-        sessions.unsealTokens()
-        settings.unsealDrafts()
-        settings.update { it.copy(appLock = false) }
-        vault.disable()
+        try {
+            sessions.unsealTokens()
+            settings.unsealDrafts()
+            settings.update { it.copy(appLock = false) }
+            vault.disable()
+        } catch (e: Exception) {
+            // Still on: sealed again at once. What can't be saved now either is sealed at a next save.
+            runCatching { settings.update { it.copy(appLock = true) } }
+            runCatching { sessions.sealTokens() }
+            runCatching { settings.sealDrafts() }
+            throw e
+        }
     }
 
-    /** "Forgot PIN?": the logins can't be decrypted any more, so sign out everywhere and start over. */
+    /** "Forgot PIN?": the logins can't be decrypted any more, so sign out everywhere and start over.
+     * Throws when something is still on the phone: the lock stays on then, and this can be done again. */
     suspend fun forgetEverything(): Unit = withContext(NonCancellable) {
         // A ZIP export or import of an account that is about to be signed out stops here.
         zipTasks.cancel()
         zipTasks.discardPlan()
         withContext(Dispatchers.Main) { com.vknxworks.memoctrl.ui.lock.KeptPage.current?.forget() }
         sessions.forgetAllAccounts()
-        settings.clearAllDrafts()
-        AppLock.markUnlocked()
         settings.update { it.copy(appLock = false) }
+        // Last: a lock that couldn't be taken off stays closed.
         vault.disable()
+        AppLock.markUnlocked()
     }
 
     /**
@@ -138,10 +147,21 @@ class AppContainer(val context: Context) {
     suspend fun resetLostLock(): Unit = withContext(NonCancellable) {
         withContext(Dispatchers.Main) { com.vknxworks.memoctrl.ui.lock.KeptPage.current?.forget() }
         settings.update { it.copy(appLock = true) }
-        AppLock.markUnlocked()
         vault.disable()
+        AppLock.markUnlocked()
         settings.clearSealedDrafts()
         sessions.onUnlocked()
+    }
+
+    /** The user chose to go on without the damaged database, which is kept under another name. */
+    suspend fun startNewDatabase(): Unit = withContext(NonCancellable) {
+        zipTasks.cancel()
+        zipTasks.discardPlan()
+        // What is being written now stays: the pages start over with the new database.
+        withContext(Dispatchers.Main) { AppLock.saveBeforeLock?.invoke() }
+        db.startNew()
+        db.nextGeneration()
+        sessions.reopen()
     }
 
     /** Keeps a draft. It is encrypted right here, because the app lock may wipe its key right after. */
@@ -171,15 +191,15 @@ class AppContainer(val context: Context) {
     /** Set by MainActivity for share sheets and shortcuts; the main screen consumes it. */
     val inbox = ActionInbox()
 
-    /** Set when a server still accepts the app's access token after signing out there; the app says so once. */
-    val tokenKept = MutableStateFlow(false)
+    /** What there is to say after signing out; the app says it once. */
+    val signedOut = MutableStateFlow(com.vknxworks.memoctrl.data.auth.SessionManager.SignedOut.DONE)
 
     /** That the user has to sign in again was said once since the app started; the sync button says it again. */
     val loginLostSaid = MutableStateFlow(false)
 
     /** Signs out of [key]; goes on when the screen that asked is gone. */
     fun signOut(key: String) {
-        appScope.launch { if (sessions.signOut(key)) tokenKept.value = true }
+        appScope.launch { signedOut.value = sessions.signOut(key) }
     }
 
     init {
@@ -223,7 +243,7 @@ class AppContainer(val context: Context) {
      */
     fun syncInBackground() {
         val session = sessions.active.value ?: return
-        if (session.account.isLocal) return
+        if (session.account.isLocal || db.problem.value != null) return
         appScope.launch {
             try {
                 if (sessions.checkSync(automatic = true) is SyncCheck.Allowed) session.repo.sync()

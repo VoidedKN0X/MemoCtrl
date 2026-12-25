@@ -93,6 +93,7 @@
     <string name="lock_too_easy">Too easy to guess. Try a less obvious PIN.</string>
     <string name="lock_mismatch">The PINs didn\'t match. Start again.</string>
     <string name="lock_save_failed">Couldn\'t save the PIN. Try again.</string>
+    <string name="lock_off_failed">The lock couldn\'t be turned off and is still on. Try again.</string>
     <string name="lock_next">Next</string>
     <string name="lock_done">Done</string>
     <string name="lock_ok">OK</string>
@@ -403,6 +404,7 @@
     <string name="error_attachments_failed">One or more attachments couldn\'t be uploaded</string>
     <string name="error_cleartext_blocked">Blocked an unencrypted (HTTP) connection to %1$s</string>
     <string name="error_redirect_blocked">Refused to send this request on to another server (%1$s)</string>
+    <string name="error_change_redirected">The server sent this change on to another address (%1$s), so it wasn\'t carried out. Check the server address in MemoCtrl.</string>
     <string name="error_read_file">Couldn\'t read the file</string>
 
     <!-- Attachments -->
@@ -504,4 +506,28 @@
     <string name="not_encrypted_public">Not encrypted, over the internet: anyone on the way can read your memos and token. Switch the server to HTTPS.</string>
     <string name="signed_out_token_kept_title">Signed out on this phone</string>
     <string name="signed_out_token_kept">Your server kept MemoCtrl\'s access token. To end it, delete it on your server\'s website, in the settings of your account.</string>
+    <string name="error_no_answer">The server didn\'t answer, so it isn\'t known whether this was done. Look first before you do it again.</string>
+    <string name="error_memo_no_answer">The server didn\'t answer, so it isn\'t known whether your new memo was saved there. MemoCtrl keeps it and looks for it before sending it again. On servers older than Memos 0.25.3 you can end up with two.</string>
+    <string name="memos_unreadable_title">The memos on this phone can\'t be read</string>
+    <string name="memos_unreadable_body">The file MemoCtrl keeps its memos in is damaged. Nothing was deleted, and nothing is synced while this is on the screen.</string>
+    <string name="memos_unreadable_now">MemoCtrl couldn\'t open the file it keeps its memos in. Nothing was changed, and nothing is synced while this is on the screen. Is the phone\'s storage full? Make some room and try again, or restart the phone.</string>
+    <string name="memos_unreadable_new">Start with a new file</string>
+    <string name="memos_unreadable_new_body">The damaged file is kept in the app under another name. Your memos come from the server again. Memos and changes that weren\'t on the server yet are only in the damaged file, and MemoCtrl won\'t show them any more. Clearing the app\'s data or uninstalling it deletes that file too.</string>
+    <string name="memos_unreadable_new_local">These memos are only on this phone and not on any server. The damaged file is kept in the app under another name, but MemoCtrl won\'t show what is in it any more and starts empty. Clearing the app\'s data or uninstalling it deletes that file too.</string>
+    <string name="accounts_unreadable_title">Your saved accounts can\'t be read</string>
+    <string name="accounts_unreadable_body">The list of accounts on this phone is damaged. Nothing was deleted: your memos and the damaged list are still there.</string>
+    <string name="accounts_unreadable_new">Sign in again</string>
+    <string name="accounts_unreadable_new_body">The damaged list is kept in the app, and you sign in again. Signing in to the same account shows its memos on this phone again, also those that weren\'t on the server yet.</string>
+    <string name="settings_unreadable_title">MemoCtrl\'s settings can\'t be read</string>
+    <string name="settings_unreadable_body">The file with the settings is damaged. Nothing was deleted: your memos and the damaged file are still there.</string>
+    <string name="settings_unreadable_new">Start with new settings</string>
+    <string name="settings_unreadable_new_body">The damaged file is kept in the app under another name. Your memos stay, and so do your accounts if MemoCtrl still has its second copy of them; otherwise you sign in again. You choose the settings again. Text you hadn\'t posted yet is only in the damaged file.</string>
+    <string name="unreadable_try_again">Try again</string>
+    <string name="unreadable_still">It still can\'t be read.</string>
+    <string name="forget_kept">What MemoCtrl couldn\'t read and kept is deleted too: memos, accounts, drafts or settings. Memos in it that never reached the server are then gone for good.</string>
+    <string name="signed_out_left_title">Signed out, but not everything is deleted</string>
+    <string name="signed_out_left">Some memos or attachments of this account couldn\'t be deleted from this phone. Clearing MemoCtrl\'s storage in Android\'s settings deletes everything of every account.</string>
+    <string name="not_signed_out_title">Not signed out</string>
+    <string name="not_signed_out">That couldn\'t be saved on this phone, so nothing changed. Is the storage full?</string>
+    <string name="lock_erase_failed">The app lock is still on: something couldn\'t be deleted. Try again, or clear MemoCtrl\'s storage in Android\'s settings.</string>
 </resources>

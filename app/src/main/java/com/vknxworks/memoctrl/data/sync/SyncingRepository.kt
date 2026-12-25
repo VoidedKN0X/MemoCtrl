@@ -6,6 +6,7 @@ import com.vknxworks.memoctrl.data.api.AccessTokenInvalidException
 import com.vknxworks.memoctrl.data.api.LoginLostException
 import com.vknxworks.memoctrl.data.api.ApiException
 import com.vknxworks.memoctrl.data.api.MemosRemote
+import com.vknxworks.memoctrl.data.api.NoAnswerException
 import com.vknxworks.memoctrl.data.db.MemoDatabase
 import com.vknxworks.memoctrl.data.files.FileStorage
 import com.vknxworks.memoctrl.data.model.MemoEntity
@@ -48,6 +49,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import com.vknxworks.memoctrl.R
@@ -112,20 +114,20 @@ class SyncingRepository(
         .map { listArchivedMemos() }
         .flowOn(Dispatchers.IO)
 
-    suspend fun listMemos(): List<MemoEntity> = withResources(db.getAllMemos(accountKey))
+    suspend fun listMemos(): List<MemoEntity> = db.orWait { withResources(db.getAllMemos(accountKey)) }
 
-    suspend fun listArchivedMemos(): List<MemoEntity> = withResources(db.getArchivedMemos(accountKey))
+    suspend fun listArchivedMemos(): List<MemoEntity> = db.orWait { withResources(db.getArchivedMemos(accountKey)) }
 
-    suspend fun getMemo(identifier: String): MemoEntity? = db.getMemoById(identifier, accountKey)?.let { withResources(it) }
+    suspend fun getMemo(identifier: String): MemoEntity? = db.orWait { db.getMemoById(identifier, accountKey)?.let { withResources(it) } }
 
     suspend fun listTags(): List<String> =
-        db.getAllMemos(accountKey).asSequence()
+        db.orWait { db.getAllMemos(accountKey) }.asSequence()
             .flatMap { extractTags(it.content).asSequence() }
             .filter { it.isNotBlank() }
             .toSortedSet()
             .toList()
 
-    suspend fun listResources(): List<ResourceEntity> = db.getAllResources(accountKey)
+    suspend fun listResources(): List<ResourceEntity> = db.orWait { db.getAllResources(accountKey) }
 
     /** Memos (archived ones too) that have [tag] or one of its sub-tags. */
     private suspend fun memosWithTag(tag: String): List<MemoEntity> {
@@ -407,6 +409,9 @@ class SyncingRepository(
             if (firstError == null) firstError = consumeDetailedError() ?: str(R.string.error_some_memos)
         }
 
+        // New memos that were sent without an answer, before the server's copy would be taken for a memo from elsewhere.
+        takeOver(db.getPendingCreates(accountKey), remoteMemos)
+
         val localByRemoteId = db.getAllMemosForSync(accountKey).mapNotNull { m -> m.remoteId?.let { it to m } }.toMap()
 
         // The server's memos are merged in groups: everything that only needs the phone's own database
@@ -430,7 +435,7 @@ class SyncingRepository(
                     val local = needed.local
                     when (needed.step) {
                         ServerStep.DELETE_ON_SERVER ->
-                            if (tryRemote { remote.deleteMemo(remoteMemoId(remoteMemo)) }) permanentlyDeleteMemo(local.identifier) else recordFailure()
+                            if (tryRemote { gone { remote.deleteMemo(remoteMemoId(remoteMemo)) } }) permanentlyDeleteMemo(local.identifier) else recordFailure()
                         ServerStep.PUSH -> if (!pushLocalMemo(local.identifier)) recordFailure()
                         ServerStep.CONFLICT -> if (!duplicateConflict(local, remoteMemo)) recordFailure()
                     }
@@ -468,7 +473,7 @@ class SyncingRepository(
 
             when {
                 local.isDeleted -> permanentlyDeleteMemo(local.identifier)
-                local.needsSync -> if (!pushLocalMemo(local.identifier, forceCreate = true)) recordFailure()
+                local.needsSync -> if (!pushLocalMemo(local.identifier, forceCreate = true, looked = true)) recordFailure()
             }
         }
 
@@ -541,12 +546,63 @@ class SyncingRepository(
         false
     }
 
-    private suspend fun pushLocalMemo(identifier: String, forceCreate: Boolean = false): Boolean {
+    /**
+     * Deletes something on the server. When Memos itself says it isn't there, that's what was wanted: the answer to an
+     * earlier try got lost, or it was deleted elsewhere. (A 404 without a word from Memos can come from anything in between.)
+     */
+    private suspend fun gone(delete: suspend () -> Unit) {
+        try { delete() } catch (e: ApiException) {
+            if (e.status != 404 || e.generic) throw e
+        }
+    }
+
+    /**
+     * Links memos that were sent without an answer to what the server made of them ([PendingCreate.find]). The text on the
+     * phone stays as it is; what was edited since is sent as a change. True when one was found.
+     */
+    private suspend fun takeOver(pending: List<PendingCreate>, onServer: List<RemoteMemo>): Boolean {
+        if (pending.isEmpty()) return false
+        val onPhone = db.getAllMemosForSync(accountKey)
+        val known = onPhone.mapNotNullTo(HashSet()) { it.remoteId }
+        // One that was deleted here meanwhile isn't looked for: nothing is ever deleted on the server because of a likeness.
+        val deleted = onPhone.filter { it.isDeleted }.mapTo(HashSet()) { it.identifier }
+        val found = PendingCreate.find(pending.filter { it.memoId !in deleted }, onServer, known)
+        for ((memoId, remoteMemo) in found) {
+            // Changed on the server since, on its website for example: like any memo that was changed in both places.
+            val asSent = pending.first { it.memoId == memoId }.isAsSent(remoteMemo)
+            repeat(MAX_RECONCILE_ATTEMPTS) {
+                val current = db.getMemoById(memoId, accountKey) ?: return@repeat
+                if (current.remoteId == remoteMemo.remoteId) return@repeat
+                db.insertMemoIfUnchanged(
+                    current.copy(remoteId = remoteMemo.remoteId, lastSyncedAt = if (asSent) remoteMemo.updatedAt ?: remoteMemo.date else Instant.EPOCH, needsSync = true, resources = emptyList()),
+                    current.lastModified,
+                )
+            }
+            if (db.getMemoById(memoId, accountKey)?.remoteId == remoteMemo.remoteId) db.clearPendingCreate(memoId)
+        }
+        return found.isNotEmpty()
+    }
+
+    /** [looked]: the server's list was read a moment ago and what was sent without an answer isn't on it. */
+    private suspend fun pushLocalMemo(identifier: String, forceCreate: Boolean = false, looked: Boolean = false): Boolean {
         pendingDetailedError = null
         val local = db.getMemoById(identifier, accountKey) ?: return true
+        val before = if (forceCreate || local.remoteId == null) db.getPendingCreates(accountKey).filter { it.memoId == identifier } else emptyList()
+        if (before.isNotEmpty() && !looked && !local.isDeleted) {
+            var onServer: List<RemoteMemo>? = null
+            if (!tryRemote { onServer = remote.listMemos() + remote.listArchivedMemos() }) return false
+            if (takeOver(before, onServer.orEmpty())) {
+                // It's there. When it couldn't be linked because of an edit right now, the next push does it.
+                if (db.getMemoById(identifier, accountKey)?.remoteId.let { it == null || it == local.remoteId }) return false
+                val linked = db.getMemoById(identifier, accountKey) ?: return true
+                val theirs = onServer.orEmpty().firstOrNull { it.remoteId == linked.remoteId }
+                if (theirs != null && !linked.isDeleted && linked.lastSyncedAt == Instant.EPOCH) return duplicateConflict(linked, theirs)
+                return pushLocalMemo(identifier, looked = true)
+            }
+        }
 
         if (local.isDeleted) {
-            if (local.remoteId != null && !tryRemote { remote.deleteMemo(local.remoteId) }) return false
+            if (local.remoteId != null && !tryRemote { gone { remote.deleteMemo(local.remoteId) } }) return false
             permanentlyDeleteMemo(local.identifier)
             return true
         }
@@ -578,14 +634,41 @@ class SyncingRepository(
         }
 
         var created: RemoteMemo? = null
+        val sending = PendingCreate(
+            memoId = identifier,
+            // Kept for every new try: a server that got it before refuses to make it twice.
+            id = before.firstOrNull()?.id ?: PendingCreate.newId(),
+            content = local.content,
+            visibility = local.visibility,
+            attachments = resourceIds.toSet(),
+        )
+        // Written down first: the app can be closed while it waits for the answer.
+        db.putPendingCreate(sending)
         val ok = tryRemote {
-            created = remote.createMemo(
-                content = local.content,
-                visibility = local.visibility,
-                resourceRemoteIds = resourceIds,
-                createdAt = local.date,
-                location = if (remote.supportsLocation) local.location else null,
-            )
+            try {
+                created = remote.createMemo(
+                    content = local.content,
+                    visibility = local.visibility,
+                    resourceRemoteIds = resourceIds,
+                    createdAt = local.date,
+                    location = if (remote.supportsLocation) local.location else null,
+                    id = sending.id,
+                )
+            } catch (e: NoAnswerException) {
+                throw IOException(str(R.string.error_memo_no_answer), e)
+            } catch (e: ApiException) {
+                // The server said no, so there is no memo; 409 says there is one with this id already. After an error of its own (or one that isn't from Memos) it isn't sure.
+                if (e.status in 400..499 && e.status != 409) db.clearPendingCreate(identifier)
+                // Taken by something this account can't see: another id at the next try, or the memo would never get there.
+                if (e.status == 409 && runCatching { remote.listMemos() + remote.listArchivedMemos() }.getOrNull()?.let { PendingCreate.find(listOf(sending), it, emptySet()).isEmpty() } == true) {
+                    db.clearPendingCreate(identifier)
+                }
+                throw e
+            } catch (e: IOException) {
+                // It never went out.
+                if (before.isEmpty()) db.clearPendingCreate(identifier)
+                throw e
+            }
         }
         var remoteMemo = created
         if (!ok || remoteMemo == null) return false
@@ -609,11 +692,13 @@ class SyncingRepository(
             if (!updatedOk || afterMemo == null) {
                 // Keep the server link and needsSync: the next push is an update, and it tries again.
                 reconcileServerCreatedMemo(local, remoteMemo, keepLocal = true)
+                db.clearPendingCreate(identifier)
                 return false
             }
             remoteMemo = afterMemo.copy(remoteId = createdId, archived = local.archived)
         }
         reconcileServerCreatedMemo(local, remoteMemo)
+        db.clearPendingCreate(identifier)
         return true
     }
 
@@ -675,17 +760,23 @@ class SyncingRepository(
         if (resource.remoteId != null) return resource
         val file = existingLocalFile(resource) ?: return null
         var uploaded: RemoteResource? = null
+        val before = db.getPendingUpload(resource.identifier)
+        val id = before ?: PendingCreate.newId().also { db.putPendingUpload(resource.identifier, it) }
         tryRemote {
-            uploaded = remote.createResource(
+            // Sent before without an answer: it may be there.
+            if (before != null) uploaded = remote.findResource(before)
+            if (uploaded == null) uploaded = remote.createResource(
                 filename = resource.filename,
                 type = resource.mimeType?.toMediaTypeOrNull(),
                 contentLength = file.length(),
                 openInputStream = { file.inputStream() },
                 memoRemoteId = memoRemoteId,
+                id = id,
             )
         }
         val done = uploaded ?: return null
         return db.recordResourceUpload(resource.identifier, accountKey, remoteResourceId(done), done.uri)
+            .also { db.clearPendingUpload(resource.identifier) }
     }
 
     /**
@@ -828,7 +919,7 @@ class SyncingRepository(
     private fun enqueuePushResource(identifier: String) = enqueue(str(R.string.error_push_attachment)) { pushLocalResource(identifier) }
 
     private fun enqueueDeleteRemoteResource(remoteId: String) =
-        enqueue(str(R.string.error_delete_attachment)) { tryRemote { remote.deleteResource(remoteId) } }
+        enqueue(str(R.string.error_delete_attachment)) { tryRemote { gone { remote.deleteResource(remoteId) } } }
 
     private fun enqueue(defaultError: String, block: suspend () -> Boolean) {
         if (isLocal) return

@@ -36,13 +36,16 @@ import java.util.concurrent.TimeUnit
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val c = applicationContext.container
-        val settings = c.settings.stored.first()
+        // Settings that can't be read are not "sync is on" or "off": nothing happens until the app has said so.
+        val settings = withTimeoutOrNull(10_000) { c.settings.stored.first() } ?: return Result.success()
         if (settings.syncInterval == SyncInterval.OFF) return Result.success()
         withTimeoutOrNull(10_000) { c.sessions.ready.first { it } } ?: return Result.success()
         // Locked: the login stays encrypted until you unlock, so there's nothing to sign in with.
         if (c.vault.enabled && !c.vault.isOpen) return Result.success()
         val session = c.sessions.active.value ?: return Result.success()
         if (session.account.isLocal) return Result.success()
+        // The memos on the phone can't be read: the app says so when it opens.
+        if (c.db.problem.value != null) return Result.success()
         try {
             if (c.sessions.checkSync(automatic = true) is SyncCheck.Allowed) {
                 session.repo.sync()

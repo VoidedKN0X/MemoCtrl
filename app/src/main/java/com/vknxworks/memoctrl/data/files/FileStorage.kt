@@ -65,8 +65,11 @@ class FileStorage(private val context: Context) {
     }
 
     fun deleteAccountFiles(accountKey: String) {
-        accountDir(accountKey).deleteRecursively()
+        if (!accountDir(accountKey).deleteRecursively()) throw java.io.IOException("attachments can't be deleted")
     }
+
+    /** The attachments of every account, also of accounts nobody knows any more. */
+    fun deleteEverything() = deleteFolder(File(context.filesDir, "attachments"))
 
     /** Deletes [accountKey]'s files, except the ones [keep] (file:// addresses) still point to. */
     fun deleteAccountFilesExcept(accountKey: String, keep: Collection<String>) {
@@ -82,6 +85,12 @@ class FileStorage(private val context: Context) {
     }
 
     companion object {
+        /** Throws an IOException when something stays. */
+        fun deleteFolder(folder: File) {
+            folder.deleteRecursively()
+            if (folder.exists()) throw java.io.IOException("${folder.name} can't be deleted")
+        }
+
         /** A file name that can't leave its folder or hide control characters. */
         fun safeName(name: String): String {
             val cleaned = name.map { ch ->

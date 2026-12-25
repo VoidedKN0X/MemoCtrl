@@ -84,6 +84,7 @@
     <string name="lock_too_easy">Te makkelijk te raden. Kies een minder voor de hand liggende pincode.</string>
     <string name="lock_mismatch">De pincodes kwamen niet overeen. Begin opnieuw.</string>
     <string name="lock_save_failed">De pincode kon niet worden opgeslagen. Probeer opnieuw.</string>
+    <string name="lock_off_failed">De vergrendeling kon niet worden uitgezet en staat nog aan. Probeer het opnieuw.</string>
     <string name="lock_next">Volgende</string>
     <string name="lock_done">Klaar</string>
     <string name="lock_ok">OK</string>
@@ -338,6 +339,7 @@
     <string name="error_attachments_failed">Een of meer bijlagen konden niet worden geüpload</string>
     <string name="error_cleartext_blocked">Een onversleutelde (HTTP) verbinding met %1$s geblokkeerd</string>
     <string name="error_redirect_blocked">Dit verzoek is niet doorgestuurd naar een andere server (%1$s)</string>
+    <string name="error_change_redirected">De server stuurde deze wijziging door naar een ander adres (%1$s), dus ze is niet uitgevoerd. Controleer het serveradres in MemoCtrl.</string>
     <string name="error_read_file">Het bestand lezen is niet gelukt</string>
     <string name="attachment_remove">%1$s verwijderen</string>
     <string name="attachment">Bijlage</string>
@@ -599,4 +601,28 @@
     <string name="not_encrypted_public">Niet versleuteld, over het internet: iedereen onderweg kan je memo\'s en token lezen. Zet de server op HTTPS.</string>
     <string name="signed_out_token_kept_title">Afgemeld op deze telefoon</string>
     <string name="signed_out_token_kept">Je server heeft het toegangstoken van MemoCtrl bewaard. Verwijder het op de website van je server, in de instellingen van je account, om het te beëindigen.</string>
+    <string name="error_no_answer">De server gaf geen antwoord, dus het is niet bekend of dit gebeurd is. Kijk eerst voor je het opnieuw doet.</string>
+    <string name="error_memo_no_answer">De server gaf geen antwoord, dus het is niet bekend of je nieuwe memo daar bewaard is. MemoCtrl houdt ze bij en kijkt eerst of ze er staat voor het ze opnieuw stuurt. Op servers ouder dan Memos 0.25.3 kun je er twee krijgen.</string>
+    <string name="memos_unreadable_title">De memo\'s op deze telefoon zijn niet te lezen</string>
+    <string name="memos_unreadable_body">Het bestand waarin MemoCtrl zijn memo\'s bewaart is beschadigd. Er is niets verwijderd, en er wordt niets gesynchroniseerd zolang dit in beeld staat.</string>
+    <string name="memos_unreadable_now">MemoCtrl kon het bestand met de memo\'s niet openen. Er is niets veranderd, en er wordt niets gesynchroniseerd zolang dit in beeld staat. Is de opslag van de telefoon vol? Maak wat ruimte en probeer het opnieuw, of start de telefoon opnieuw op.</string>
+    <string name="memos_unreadable_new">Beginnen met een nieuw bestand</string>
+    <string name="memos_unreadable_new_body">Het beschadigde bestand blijft onder een andere naam in de app bewaard. Je memo\'s komen opnieuw van de server. Memo\'s en wijzigingen die nog niet op de server stonden, zitten alleen in het beschadigde bestand en MemoCtrl toont ze niet meer. Als je de gegevens van de app wist of de app verwijdert, is ook dat bestand weg.</string>
+    <string name="memos_unreadable_new_local">Deze memo\'s staan alleen op deze telefoon en op geen enkele server. Het beschadigde bestand blijft onder een andere naam in de app bewaard, maar MemoCtrl toont niet meer wat erin staat en begint leeg. Als je de gegevens van de app wist of de app verwijdert, is ook dat bestand weg.</string>
+    <string name="accounts_unreadable_title">Je bewaarde accounts zijn niet te lezen</string>
+    <string name="accounts_unreadable_body">De lijst met accounts op deze telefoon is beschadigd. Er is niets verwijderd: je memo\'s en de beschadigde lijst zijn er nog.</string>
+    <string name="accounts_unreadable_new">Opnieuw aanmelden</string>
+    <string name="accounts_unreadable_new_body">De beschadigde lijst blijft in de app bewaard en je meldt je opnieuw aan. Als je je bij hetzelfde account aanmeldt, zie je de memo\'s op deze telefoon weer, ook die nog niet op de server stonden.</string>
+    <string name="settings_unreadable_title">De instellingen van MemoCtrl zijn niet te lezen</string>
+    <string name="settings_unreadable_body">Het bestand met de instellingen is beschadigd. Er is niets verwijderd: je memo\'s en het beschadigde bestand zijn er nog.</string>
+    <string name="settings_unreadable_new">Beginnen met nieuwe instellingen</string>
+    <string name="settings_unreadable_new_body">Het beschadigde bestand blijft onder een andere naam in de app bewaard. Je memo\'s blijven, en je accounts ook als MemoCtrl er nog een tweede kopie van heeft; anders meld je je opnieuw aan. De instellingen kies je opnieuw. Tekst die je nog niet geplaatst had, zit alleen in het beschadigde bestand.</string>
+    <string name="unreadable_try_again">Opnieuw proberen</string>
+    <string name="unreadable_still">Het is nog steeds niet te lezen.</string>
+    <string name="forget_kept">Wat MemoCtrl niet kon lezen en bewaard heeft, wordt ook verwijderd: memo\'s, accounts, concepten of instellingen. Memo\'s daarin die nooit op de server zijn gekomen, zijn dan definitief weg.</string>
+    <string name="signed_out_left_title">Afgemeld, maar niet alles is verwijderd</string>
+    <string name="signed_out_left">Sommige memo\'s of bijlagen van dit account konden niet van deze telefoon verwijderd worden. De opslag van MemoCtrl wissen in de instellingen van Android verwijdert alles van elk account.</string>
+    <string name="not_signed_out_title">Niet afgemeld</string>
+    <string name="not_signed_out">Dat kon niet bewaard worden op deze telefoon, dus er is niets veranderd. Is de opslag vol?</string>
+    <string name="lock_erase_failed">De app-vergrendeling staat nog aan: iets kon niet verwijderd worden. Probeer het opnieuw, of wis de opslag van MemoCtrl in de instellingen van Android.</string>
 </resources>

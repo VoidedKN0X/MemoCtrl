@@ -37,12 +37,17 @@ interface MemosRemote {
     /** Memos others shared with everyone on the server, newest first, a page at a time. */
     suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?>
 
+    /** The attachment with exactly the id it was sent with; null when there is none, or when the server gives its own ids. */
+    suspend fun findResource(id: String): RemoteResource? = null
+
+    /** [id] is made by the app and sent along, see [com.vknxworks.memoctrl.data.sync.PendingCreate]. Memos before 0.25.3 gives the memo its own. */
     suspend fun createMemo(
         content: String,
         visibility: MemoVisibility,
         resourceRemoteIds: List<String>,
         createdAt: Instant? = null,
         location: MemoLocation? = null,
+        id: String? = null,
     ): RemoteMemo
 
     suspend fun updateMemo(
@@ -63,6 +68,7 @@ interface MemosRemote {
         contentLength: Long?,
         openInputStream: () -> InputStream,
         memoRemoteId: String? = null,
+        id: String? = null,
     ): RemoteResource
 
     suspend fun deleteResource(remoteId: String)
@@ -162,6 +168,7 @@ class LocalRemote : MemosRemote {
         resourceRemoteIds: List<String>,
         createdAt: Instant?,
         location: MemoLocation?,
+        id: String?,
     ): RemoteMemo = none()
     override suspend fun updateMemo(
         remoteId: String,
@@ -179,6 +186,7 @@ class LocalRemote : MemosRemote {
         contentLength: Long?,
         openInputStream: () -> InputStream,
         memoRemoteId: String?,
+        id: String?,
     ): RemoteResource = none()
     override suspend fun deleteResource(remoteId: String): Unit = none()
     override fun memoUrl(remoteId: String): String = ""

@@ -281,12 +281,12 @@ object AppLock {
      * app lock isn't open to anyone who picks up the unlocked phone. [onResult] gets null when confirmed, or an
      * error message; cancelling calls [onCancel] instead.
      */
-    fun screenLockAuthenticate(activity: Activity, onCancel: () -> Unit, onResult: (String?) -> Unit) {
+    fun screenLockAuthenticate(activity: Activity, onCancel: () -> Unit, title: Int = R.string.lock_reset_prompt_title, onResult: (String?) -> Unit) {
         // Replaces a prompt that is still marked as open; its late answer (if any) is ignored.
         val (signal, finish) = openPrompt()
         try {
             val prompt = BiometricPrompt.Builder(activity)
-                .setTitle(activity.getString(R.string.lock_reset_prompt_title))
+                .setTitle(activity.getString(title))
                 .setSubtitle(activity.getString(R.string.lock_reset_prompt_subtitle))
                 .setAllowedAuthenticators(
                     BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL,
@@ -677,15 +677,23 @@ private fun PinLockScreen() {
         },
     )
     /** [reset] runs once the phone's owner has confirmed with the phone's own screen lock, if there is one. */
+    suspend fun run(reset: suspend () -> Unit) = try {
+        reset()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Something is still on the phone, so the lock is still on.
+        withContext(Dispatchers.Main) { message = context.getString(R.string.lock_erase_failed) }
+    }
     fun asOwner(reset: suspend () -> Unit) {
         val a = activity
         if (!AppLock.screenLockSet(context)) {
             // No screen lock on the phone to confirm with: reset as before.
             // On the app's scope: the lock screen closes while this runs.
-            c.appScope.launch { reset() }
+            c.appScope.launch { run(reset) }
         } else if (a != null && !a.isFinishing && !a.isDestroyed) {
             AppLock.screenLockAuthenticate(a, onCancel = {}) { error ->
-                if (error == null) c.appScope.launch { reset() } else message = error
+                if (error == null) c.appScope.launch { run(reset) } else message = error
             }
         }
     }
@@ -707,7 +715,8 @@ private fun PinLockScreen() {
             // Memos of "On this phone" aren't on any server: say they're deleted too.
             body = stringResource(R.string.lock_forgot_body) +
                 (if (c.sessions.accounts.value.any { it.isLocal }) " " + stringResource(R.string.lock_forgot_body_local) else "") +
-                (if (remember { AppLock.screenLockSet(context) }) " " + stringResource(R.string.lock_forgot_screen_lock) else ""),
+                (if (remember { c.sessions.hasKept() }) "\n\n" + stringResource(R.string.forget_kept) else "") +
+                (if (remember { AppLock.screenLockSet(context) }) "\n\n" + stringResource(R.string.lock_forgot_screen_lock) else ""),
             confirm = stringResource(R.string.lock_forgot_confirm),
             onDismiss = { forgetting = false },
         ) {
@@ -765,7 +774,7 @@ private fun PinSetupScreen(
     fun finish(newPin: String) {
         busy = true
         scope.launch {
-            runCatching { onDone(newPin) }.onFailure { busy = false; wrong(context.getString(R.string.lock_save_failed)) }
+            runCatching { onDone(newPin) }.onFailure { busy = false; wrong(context.getString(if (verifyOnly) R.string.lock_off_failed else R.string.lock_save_failed)) }
         }
     }
 

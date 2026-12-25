@@ -3,10 +3,10 @@ package com.vknxworks.memoctrl.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vknxworks.memoctrl.data.api.ApiJson
-import com.vknxworks.memoctrl.data.appDataStore
+import com.vknxworks.memoctrl.data.UNREADABLE
+import com.vknxworks.memoctrl.data.appPrefs
 import com.vknxworks.memoctrl.data.lock.LockVault
 import com.vknxworks.memoctrl.data.model.MemoLocation
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import androidx.annotation.StringRes
 import com.vknxworks.memoctrl.R
@@ -111,12 +113,20 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val legacyHideContent = booleanPreferencesKey("hide_content")
     }
 
-    val settings: StateFlow<AppSettings> = context.appDataStore.data
+    val settings: StateFlow<AppSettings> = context.appPrefs.data
         .map { it.toSettings() }
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
+    /** The settings file is there but can't be read; everything that needs it waits. */
+    val unreadable: StateFlow<Boolean> get() = context.appPrefs.unreadable
+
+    fun readAgain() = context.appPrefs.tryAgain()
+
+    /** The user's own choice: the file is set aside. The accounts come back from their second copy. */
+    fun startOver() = context.appPrefs.startOver()
+
     /** The stored settings, without [settings]' placeholder defaults at start-up. */
-    val stored: Flow<AppSettings> = context.appDataStore.data.map { it.toSettings() }
+    val stored: Flow<AppSettings> = context.appPrefs.data.map { it.toSettings() }
 
     private fun Preferences.toSettings() = AppSettings(
         theme = enumOr(this[K.theme], ThemeChoice.SYSTEM),
@@ -139,7 +149,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     )
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
-        context.appDataStore.edit { p ->
+        context.appPrefs.edit { p ->
             val s = transform(p.toSettings())
             p[K.theme] = s.theme.name
             p[K.dynamic] = s.dynamicColor
@@ -170,11 +180,13 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     private fun draftKey(accountKey: String) = stringPreferencesKey("draft_" + hash(accountKey))
 
     suspend fun draft(accountKey: String): Draft {
-        val stored = context.appDataStore.data.first()[draftKey(accountKey)] ?: return Draft()
+        val stored = context.appPrefs.data.first()[draftKey(accountKey)] ?: return Draft()
         val raw = (if (LockVault.isSealed(stored)) vault?.open(stored) else stored) ?: return Draft()
-        return runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()
-            ?.let { Draft(it.content, it.location) } ?: Draft()
+        return parseDraft(raw) ?: Draft()
     }
+
+    private fun parseDraft(raw: String): Draft? =
+        runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()?.let { Draft(it.content, it.location) }
 
     suspend fun saveDraft(accountKey: String, draft: Draft) = storeDraft(accountKey, draftText(draft))
 
@@ -188,12 +200,17 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     suspend fun storeDraft(accountKey: String, text: String?) {
         if (text == null) return
-        context.appDataStore.edit { p -> if (text.isEmpty()) p.remove(draftKey(accountKey)) else p[draftKey(accountKey)] = text }
+        context.appPrefs.edit { p ->
+            // A draft that is there but can't be read isn't "no draft": it is kept beside the new one.
+            p[draftKey(accountKey)]?.takeIf { !LockVault.isSealed(it) && parseDraft(it) == null }
+                ?.let { p[stringPreferencesKey(draftKey(accountKey).name + UNREADABLE + System.currentTimeMillis())] = it }
+            if (text.isEmpty()) p.remove(draftKey(accountKey)) else p[draftKey(accountKey)] = text
+        }
     }
 
     /** Drafts encrypted with a key that is gone can't be read by anyone any more. */
     suspend fun clearSealedDrafts() {
-        context.appDataStore.edit { p ->
+        context.appPrefs.edit { p ->
             p.asMap().keys.filter { it.name.startsWith("draft_") }.map { stringPreferencesKey(it.name) }
                 .filter { k -> p[k]?.let(LockVault::isSealed) == true }.forEach { p.remove(it) }
         }
@@ -201,7 +218,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     /** The app lock is being turned off: its key goes, so the drafts can't stay encrypted with it. */
     suspend fun unsealDrafts() {
-        context.appDataStore.edit { p ->
+        context.appPrefs.edit { p ->
             p.asMap().keys.filter { it.name.startsWith("draft_") }.forEach { k ->
                 val key = stringPreferencesKey(k.name)
                 p[key]?.takeIf(LockVault::isSealed)?.let { vault?.open(it) }?.let { p[key] = it }
@@ -209,13 +226,32 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         }
     }
 
+    /** The lock couldn't be turned off after all: the drafts are encrypted with its key again. */
+    suspend fun sealDrafts() {
+        context.appPrefs.edit { p ->
+            p.asMap().keys.filter { it.name.startsWith("draft_") }.forEach { k ->
+                val key = stringPreferencesKey(k.name)
+                p[key]?.takeIf { !LockVault.isSealed(it) }?.let { vault?.seal(it) }?.let { p[key] = it }
+            }
+        }
+    }
+
     suspend fun clearDraft(accountKey: String) {
-        context.appDataStore.edit { it.remove(draftKey(accountKey)) }
+        context.appPrefs.edit { it.remove(draftKey(accountKey)) }
+    }
+
+    /** Signing out: the drafts under these names, also the ones that couldn't be read and were kept beside them. */
+    suspend fun clearDrafts(names: List<String>) {
+        val keys = names.map { draftKey(it).name }.toSet()
+        context.appPrefs.edit { p ->
+            p.asMap().keys.filter { it.name.substringBefore(UNREADABLE) in keys }.forEach { p.remove(it) }
+        }
     }
 
     /** Every draft of every account, including unsaved edits kept when the app lock closed the editor. */
     suspend fun clearAllDrafts() {
-        context.appDataStore.edit { p ->
+        withContext(Dispatchers.IO) { context.appPrefs.deleteKept() }
+        context.appPrefs.edit { p ->
             p.asMap().keys.filter { it.name.startsWith("draft_") }.forEach { p.remove(it) }
         }
     }
@@ -224,6 +260,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default
 
     companion object {
+        /** The name of the draft with unsaved changes to memo [memoId]. */
+        fun editDraft(accountKey: String, memoId: String) = "$accountKey|edit:$memoId"
+
         fun hash(s: String): String =
             MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
     }

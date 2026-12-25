@@ -84,6 +84,7 @@
     <string name="lock_too_easy">Trop facile à deviner. Essayez un code PIN moins évident.</string>
     <string name="lock_mismatch">Les codes PIN ne correspondent pas. Recommencez.</string>
     <string name="lock_save_failed">Impossible d\'enregistrer le code PIN. Réessayez.</string>
+    <string name="lock_off_failed">Le verrouillage n\'a pas pu être désactivé et reste actif. Réessayez.</string>
     <string name="lock_next">Suivant</string>
     <string name="lock_done">OK</string>
     <string name="lock_ok">OK</string>
@@ -374,6 +375,7 @@
     <string name="error_attachments_failed">Une ou plusieurs pièces jointes n\'ont pas pu être envoyées</string>
     <string name="error_cleartext_blocked">Connexion non chiffrée (HTTP) vers %1$s bloquée</string>
     <string name="error_redirect_blocked">Transfert de cette requête vers un autre serveur refusé (%1$s)</string>
+    <string name="error_change_redirected">Le serveur a renvoyé cette modification vers une autre adresse (%1$s), elle n\'a donc pas été effectuée. Vérifiez l\'adresse du serveur dans MemoCtrl.</string>
     <string name="error_read_file">Impossible de lire le fichier</string>
     <string name="attachment_remove">Retirer %1$s</string>
     <string name="attachment">Pièce jointe</string>
@@ -609,4 +611,28 @@
     <string name="not_encrypted_public">Non chiffré, via Internet : n\'importe qui sur le trajet peut lire vos mémos et votre jeton. Passez le serveur en HTTPS.</string>
     <string name="signed_out_token_kept_title">Déconnecté sur ce téléphone</string>
     <string name="signed_out_token_kept">Votre serveur a gardé le jeton d\'accès de MemoCtrl. Pour y mettre fin, supprimez-le sur le site de votre serveur, dans les paramètres de votre compte.</string>
+    <string name="error_no_answer">Le serveur n\'a pas répondu, on ne sait donc pas si cela a été fait. Vérifiez avant de recommencer.</string>
+    <string name="error_memo_no_answer">Le serveur n\'a pas répondu, on ne sait donc pas si votre nouveau mémo y est enregistré. MemoCtrl le garde et le cherche avant de le renvoyer. Avec un serveur antérieur à Memos 0.25.3, vous pouvez en avoir deux.</string>
+    <string name="memos_unreadable_title">Impossible de lire les mémos de ce téléphone</string>
+    <string name="memos_unreadable_body">Le fichier dans lequel MemoCtrl garde ses mémos est endommagé. Rien n\'a été supprimé, et rien n\'est synchronisé tant que ceci est affiché.</string>
+    <string name="memos_unreadable_now">MemoCtrl n\'a pas pu ouvrir le fichier de ses mémos. Rien n\'a été modifié, et rien n\'est synchronisé tant que ceci est affiché. Le stockage du téléphone est-il plein ? Libérez de la place et réessayez, ou redémarrez le téléphone.</string>
+    <string name="memos_unreadable_new">Commencer avec un nouveau fichier</string>
+    <string name="memos_unreadable_new_body">Le fichier endommagé est gardé dans l\'application sous un autre nom. Vos mémos reviennent du serveur. Les mémos et les modifications qui n\'étaient pas encore sur le serveur ne sont que dans le fichier endommagé, et MemoCtrl ne les affichera plus. Effacer les données de l\'application ou la désinstaller supprime aussi ce fichier.</string>
+    <string name="memos_unreadable_new_local">Ces mémos ne sont que sur ce téléphone et sur aucun serveur. Le fichier endommagé est gardé dans l\'application sous un autre nom, mais MemoCtrl n\'affichera plus son contenu et commence à vide. Effacer les données de l\'application ou la désinstaller supprime aussi ce fichier.</string>
+    <string name="accounts_unreadable_title">Impossible de lire vos comptes enregistrés</string>
+    <string name="accounts_unreadable_body">La liste des comptes de ce téléphone est endommagée. Rien n\'a été supprimé : vos mémos et la liste endommagée sont toujours là.</string>
+    <string name="accounts_unreadable_new">Se reconnecter</string>
+    <string name="accounts_unreadable_new_body">La liste endommagée est gardée dans l\'application et vous vous reconnectez. En vous connectant au même compte, vous retrouvez ses mémos sur ce téléphone, même ceux qui n\'étaient pas encore sur le serveur.</string>
+    <string name="settings_unreadable_title">Impossible de lire les réglages de MemoCtrl</string>
+    <string name="settings_unreadable_body">Le fichier des réglages est endommagé. Rien n\'a été supprimé : vos mémos et le fichier endommagé sont toujours là.</string>
+    <string name="settings_unreadable_new">Commencer avec de nouveaux réglages</string>
+    <string name="settings_unreadable_new_body">Le fichier endommagé est gardé dans l\'application sous un autre nom. Vos mémos restent, et vos comptes aussi si MemoCtrl en a encore la deuxième copie ; sinon vous vous reconnectez. Vous choisissez à nouveau les réglages. Le texte que vous n\'aviez pas encore publié n\'est que dans le fichier endommagé.</string>
+    <string name="unreadable_try_again">Réessayer</string>
+    <string name="unreadable_still">C\'est toujours illisible.</string>
+    <string name="forget_kept">Ce que MemoCtrl n\'a pas pu lire et a conservé est supprimé aussi : mémos, comptes, brouillons ou réglages. Les mémos qui ne sont jamais arrivés sur le serveur sont alors perdus pour de bon.</string>
+    <string name="signed_out_left_title">Déconnecté, mais tout n\'est pas supprimé</string>
+    <string name="signed_out_left">Certains mémos ou pièces jointes de ce compte n\'ont pas pu être supprimés de ce téléphone. Effacer le stockage de MemoCtrl dans les paramètres Android supprime tout, pour tous les comptes.</string>
+    <string name="not_signed_out_title">Pas déconnecté</string>
+    <string name="not_signed_out">Impossible de l\'enregistrer sur ce téléphone : rien n\'a changé. Le stockage est-il plein ?</string>
+    <string name="lock_erase_failed">Le verrouillage est toujours actif : un élément n\'a pas pu être supprimé. Réessayez, ou effacez le stockage de MemoCtrl dans les paramètres Android.</string>
 </resources>

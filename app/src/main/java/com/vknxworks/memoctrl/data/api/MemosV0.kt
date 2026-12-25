@@ -213,6 +213,7 @@ class MemosV0(
         resourceRemoteIds: List<String>,
         createdAt: Instant?,
         location: MemoLocation?,
+        id: String?,
     ): RemoteMemo {
         val body = V0CreateMemo(
             content = content,
@@ -269,6 +270,7 @@ class MemosV0(
         contentLength: Long?,
         openInputStream: () -> InputStream,
         memoRemoteId: String?,
+        id: String?,
     ): RemoteResource {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)

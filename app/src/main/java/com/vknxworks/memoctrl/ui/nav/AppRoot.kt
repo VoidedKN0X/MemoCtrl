@@ -91,6 +91,7 @@ import com.vknxworks.memoctrl.ui.tags.TagsScreen
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
 import androidx.compose.ui.res.stringResource
 import com.vknxworks.memoctrl.R
+import com.vknxworks.memoctrl.data.auth.SessionManager.SignedOut
 
 @Composable
 fun AppRoot() {
@@ -98,19 +99,28 @@ fun AppRoot() {
     val ready by c.sessions.ready.collectAsStateWithLifecycle()
     val active by c.sessions.active.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize().pulseBackground(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
+        val generation by c.db.generation.collectAsStateWithLifecycle()
+        val problem by c.db.problem.collectAsStateWithLifecycle()
         when {
+            c.sessions.unreadable.collectAsStateWithLifecycle().value -> AccountsUnreadableScreen()
             !ready -> LoadingView()
             active == null -> SignInScreen(onDone = {}, onCancel = null)
             // Signing in again makes a new session for the same account: the pages start over with it.
-            else -> key(active!!.account.key, active!!.loginLost) {
+            else -> key(active!!.account.key, active!!.loginLost, generation) {
                 // A first sync for this account; later ones happen whenever the app comes back.
                 LaunchedEffect(Unit) { c.syncInBackground() }
                 MainScaffold()
             }
         }
-        val tokenKept by c.tokenKept.collectAsStateWithLifecycle()
-        if (tokenKept) {
-            InfoDialog(stringResource(R.string.signed_out_token_kept_title), stringResource(R.string.signed_out_token_kept)) { c.tokenKept.value = false }
+        // Over the pages and not in their place: what is being written stays while this is read.
+        problem?.let { MemosUnreadableScreen(it) }
+        val signedOut by c.signedOut.collectAsStateWithLifecycle()
+        val done = { c.signedOut.value = SignedOut.DONE }
+        when (signedOut) {
+            SignedOut.TOKEN_KEPT -> InfoDialog(stringResource(R.string.signed_out_token_kept_title), stringResource(R.string.signed_out_token_kept), done)
+            SignedOut.SOMETHING_LEFT -> InfoDialog(stringResource(R.string.signed_out_left_title), stringResource(R.string.signed_out_left), done)
+            SignedOut.NOT_SAVED -> InfoDialog(stringResource(R.string.not_signed_out_title), stringResource(R.string.not_signed_out), done)
+            SignedOut.DONE -> Unit
         }
     }
 }

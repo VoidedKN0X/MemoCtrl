@@ -229,7 +229,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
     /** Where unsaved changes to an existing memo are kept when the app lock closes the editor. */
-    val editDraftKey = memoId?.let { "$accountKey|edit:$it" }
+    val editDraftKey = memoId?.let { com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(accountKey, it) }
 
     /** An existing memo with nothing changed: autosave must not write it back (it may be older than the phone's copy). */
     fun untouchedExisting(): Boolean {

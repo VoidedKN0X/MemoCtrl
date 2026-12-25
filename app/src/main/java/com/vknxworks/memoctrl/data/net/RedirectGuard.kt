@@ -16,7 +16,7 @@ import com.vknxworks.memoctrl.str
 object RedirectGuard {
     private val SENSITIVE_HEADERS = listOf("Authorization", "Cookie", "Proxy-Authorization")
 
-    private fun sameServer(hop: HttpUrl, original: HttpUrl): Boolean {
+    internal fun sameServer(hop: HttpUrl, original: HttpUrl): Boolean {
         if (!hop.host.equals(original.host, ignoreCase = true)) return false
         if (hop.scheme == original.scheme) return hop.port == original.port
         return !original.isHttps && hop.isHttps

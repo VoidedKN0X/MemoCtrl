@@ -370,10 +370,11 @@ fun AccountsScreen() {
 
     removing?.let { key ->
         val acc = accounts.firstOrNull { it.key == key }
+        val kept = if (remember { accounts.size <= 1 && c.sessions.hasKept() }) "\n\n" + stringResource(R.string.forget_kept) else ""
         ConfirmDialog(
             if (acc?.isLocal == true) stringResource(R.string.local_remove_title)
             else stringResource(R.string.sign_out_title, acc?.serverName ?: stringResource(R.string.this_server)),
-            stringResource(if (acc?.isLocal == true) R.string.local_remove_body else R.string.sign_out_account_body),
+            stringResource(if (acc?.isLocal == true) R.string.local_remove_body else R.string.sign_out_account_body) + kept,
             stringResource(if (acc?.isLocal == true) R.string.local_remove else R.string.sign_out),
             onDismiss = { removing = null },
         ) {
