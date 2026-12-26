@@ -4,6 +4,18 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.7 (2026-12-26)
+
+CHECKED_LINE
+
+### Fixed
+- **A change made on another device no longer disappears.** When you save a memo that was changed elsewhere meanwhile, your text stays in it and the other text becomes a second memo. MemoCtrl says so while you're editing. Before, your text could go over the other one, because this phone hadn't seen it yet. MemoCtrl now asks the server first.
+- Photos and files that another device added to a memo stay in it when you save.
+- A memo that you delete here comes back when its text was changed on another device and this phone hadn't seen that yet.
+
+### Changed
+- When a sync finds a memo that was changed in two places, your text now stays in the memo, with its photos, and the text from the server becomes the second one. It was the other way round.
+
 ## v0.16.6 (2026-12-26)
 
 Checked before this release was published, on a Samsung Galaxy S9 with a made-up Memos server on a computer, in test copies shrunk like the released ones that could reach nothing else, and without a crash. **By tapping:** updating from 0.16.5 with the app lock on kept the memos, and the lock was turned off and on again with a restart after each. Typing in a memo while the server sent an empty list: it was saved as usual. Typing while the memo was really deleted: the text became a new memo and MemoCtrl said so, with autosave on and off, and also when the app was locked with the change not saved yet. Exporting over an existing ZIP file: a good export replaced it. After Cancel halfway, and when the server didn't give the attached files, the existing file was still exactly the same and MemoCtrl said so. A new file made without those attached files said that two were missing. **With test commands:** the syncs. With an empty list, a web page in place of a list and a list that was too short, this version kept every memo (0.16.5, given the empty one, removed them), and a waiting change and a waiting deletion reached the server afterwards. An unsent photo in a memo changed in two places was lost in 0.16.5 and sent by this version. A photo that the server already had, in a memo changed in two places without a connection, stayed with both memos, and taking it out of one left it in the other. **Only in automatic tests:** too little space for the ZIP file. **Not tried:** a real Memos server and a real fingerprint. Known, also in 0.16.5: a change that is sent straight away goes over one that another device made a moment earlier and that this phone hasn't seen yet.

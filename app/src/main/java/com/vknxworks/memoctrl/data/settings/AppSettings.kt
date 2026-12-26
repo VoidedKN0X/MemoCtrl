@@ -91,8 +91,11 @@ data class AppSettings(
     val mapTiles: Boolean = false,
 )
 
-/** An unsent new memo, kept per account until it's posted or thrown away. */
-data class Draft(val content: String = "", val location: MemoLocation? = null)
+/**
+ * An unsent new memo, kept per account until it's posted or thrown away. For changes to an existing memo, [from] is the
+ * mark of the text they were made in ([com.vknxworks.memoctrl.data.sync.Seen.mark]).
+ */
+data class Draft(val content: String = "", val location: MemoLocation? = null, val from: String? = null)
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     private object K {
@@ -205,14 +208,14 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     }
 
     private fun parseDraft(raw: String): Draft? =
-        runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()?.let { Draft(it.content, it.location) }
+        runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()?.let { Draft(it.content, it.location, it.from) }
 
     suspend fun saveDraft(accountKey: String, draft: Draft) = storeDraft(accountKey, draftText(draft))
 
     /** [draft] as it is stored: empty when there's nothing to keep, null when the app is locked already. */
     fun draftText(draft: Draft): String? {
         if (draft.content.isEmpty() && draft.location == null) return ""
-        val plain = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location))
+        val plain = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location, draft.from))
         val v = vault?.takeIf { it.enabled } ?: return plain
         return v.seal(plain)
     }
@@ -288,4 +291,4 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 }
 
 @kotlinx.serialization.Serializable
-private data class StoredDraft(val content: String = "", val location: MemoLocation? = null)
+private data class StoredDraft(val content: String = "", val location: MemoLocation? = null, val from: String? = null)

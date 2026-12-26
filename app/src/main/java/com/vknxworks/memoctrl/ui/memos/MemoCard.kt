@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.memoctrl.container
 import com.vknxworks.memoctrl.data.model.MemoEntity
+import com.vknxworks.memoctrl.data.sync.Seen
 import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.RemoteMemo
 import com.vknxworks.memoctrl.data.settings.EditGesture
@@ -247,10 +248,15 @@ fun MemoBody(memo: MemoEntity, preview: Boolean, onShowMore: (() -> Unit)? = nul
     memo.location?.let { LocationRow(it) }
 }
 
+/** A new text for a memo that had the text [old] on the screen; says so when another device had changed it. */
+private suspend fun changeText(c: com.vknxworks.memoctrl.AppContainer, repo: com.vknxworks.memoctrl.data.sync.SyncingRepository, id: String, old: String, new: String) {
+    if (repo.updateSeen(id, Seen(Seen.mark(old)), new).second) android.widget.Toast.makeText(c.context, R.string.editor_other_kept, android.widget.Toast.LENGTH_LONG).show()
+}
+
 /** Ticks or unticks a "- [ ]" task: only the box itself changes in the memo's text. */
 private fun toggleTask(c: com.vknxworks.memoctrl.AppContainer, memo: MemoEntity, checked: Boolean, start: Int, end: Int) {
     val content = toggledTaskText(memo.content, checked, start, end) ?: return
-    c.runTask { c.repo.updateMemo(memo.identifier, content = content) }
+    c.runTask { changeText(c, c.repo, memo.identifier, memo.content, content) }
 }
 
 /** [content] with the task box at [start] until [end] ticked or unticked, or null when that isn't a box. */
@@ -365,7 +371,7 @@ fun RemoteMemoBody(memo: RemoteMemo, serverUrl: String?, onChanged: (RemoteMemo)
                     val repo = c.repo
                     val local = c.db.getMemoByRemoteId(memo.remoteId, repo.accountKey)
                     // Your own memo that is also on the phone: changed there first and synced, like in your timeline.
-                    if (local != null && !local.isDeleted) repo.updateMemo(local.identifier, content = content)
+                    if (local != null && !local.isDeleted) changeText(c, repo, local.identifier, memo.content, content)
                     else repo.remote.updateMemo(memo.remoteId, content = content)
                     onChanged(memo.copy(content = content))
                 }

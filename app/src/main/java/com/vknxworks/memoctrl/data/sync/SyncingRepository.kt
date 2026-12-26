@@ -52,14 +52,15 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.str
 
 /**
  * Offline-first memos for one account. Every change is written to the phone first and pushed to the
  * server right after (or a moment later while autosave is typing); a full sync pulls the server's
- * memos and merges both sides. When both sides changed the same memo, the server's version wins and
- * yours is kept as a new memo, so nothing is lost.
+ * memos and merges both sides. When both sides changed the same memo, yours stays in it and the other
+ * text becomes a second memo, so nothing is lost.
  */
 class SyncingRepository(
     private val db: MemoDatabase,
@@ -80,6 +81,8 @@ class SyncingRepository(
     private val deferred = DeferredPushScheduler(scope, deferredPushDelayMillis) { identifier ->
         if (db.getMemoById(identifier, accountKey)?.needsSync == true) enqueuePushMemo(identifier)
     }
+    /** [Seen.mark] of the text the server has, per memo there, as far as this run of the app knows. */
+    private val knownThere = ConcurrentHashMap<String, String>()
     private var pendingDetailedError: String? = null
     private val _syncStatus = MutableStateFlow(SyncStatus())
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
@@ -250,8 +253,43 @@ class SyncingRepository(
         pinned: Boolean? = null,
         deferPush: Boolean = false,
         location: MemoLocationChange? = null,
-    ): MemoEntity {
+    ): MemoEntity = update(identifier, content, resources, visibility, pinned, deferPush, location, null).first
+
+    /**
+     * [updateMemo] for a text that was written from what is in [seen]. What another device wrote in the memo since isn't
+     * lost: that text becomes a memo of its own, and files that came with it stay. True when there is such a second memo.
+     */
+    suspend fun updateSeen(
+        identifier: String,
+        seen: Seen,
+        content: String,
+        resources: List<ResourceEntity>? = null,
+        visibility: MemoVisibility? = null,
+        deferPush: Boolean = false,
+        location: MemoLocationChange? = null,
+    ): Pair<MemoEntity, Boolean> {
+        val kept = resources?.let { mine ->
+            val ids = mine.mapTo(HashSet()) { it.identifier }
+            mine + db.getMemoResources(identifier, accountKey).filter { it.identifier !in seen.files && it.identifier !in ids }
+        }
+        val (memo, second) = update(identifier, content, kept, visibility, null, deferPush, location, seen)
+        second?.let { enqueuePushMemo(it) }
+        return memo to (second != null)
+    }
+
+    /** The memo as it is now, and the id of the second one with the text that would have been lost. */
+    private suspend fun update(
+        identifier: String,
+        content: String?,
+        resources: List<ResourceEntity>?,
+        visibility: MemoVisibility?,
+        pinned: Boolean?,
+        deferPush: Boolean,
+        location: MemoLocationChange?,
+        seen: Seen?,
+    ): Pair<MemoEntity, String?> {
         var updated: MemoEntity
+        var second: MemoEntity?
         // Compare-and-set, so a push landing between the read and the write (it records the server id)
         // isn't overwritten with the stale copy, which would create the memo on the server again.
         do {
@@ -266,7 +304,10 @@ class SyncingRepository(
                 lastModified = nextLastModified(existing),
                 resources = emptyList(),
             )
-        } while (!db.insertMemoIfUnchanged(updated, existing.lastModified))
+            if (!existing.needsSync && existing.remoteId != null) knownThere[existing.remoteId] = Seen.mark(existing.content)
+            // (Its files stay with the first one.)
+            second = existing.takeIf { seen?.overtaken(it.content, updated.content) == true }?.let { secondMemo(it) }
+        } while (!change { insertMemoIfUnchanged(updated, existing.lastModified).also { if (it) second?.let(::insertMemo) } })
 
         if (resources != null) {
             val keep = resources.mapTo(HashSet()) { it.identifier }
@@ -278,8 +319,20 @@ class SyncingRepository(
 
         refreshUnsyncedCount()
         if (deferPush) deferred.schedule(identifier) else enqueuePushMemo(identifier)
-        return withResources(updated)
+        return withResources(updated) to second?.identifier
     }
+
+    /** A new memo with what is in [memo], to be sent. Not pinned: one of the two is enough. */
+    private fun secondMemo(memo: MemoEntity) = memo.copy(
+        identifier = UUID.randomUUID().toString(),
+        remoteId = null,
+        pinned = false,
+        needsSync = pending,
+        isDeleted = false,
+        lastModified = Instant.now(),
+        lastSyncedAt = null,
+        resources = emptyList(),
+    )
 
     suspend fun flushPendingPush(identifier: String) = deferred.flush(identifier)
 
@@ -491,7 +544,7 @@ class SyncingRepository(
             ServerStep.DELETE_ON_SERVER ->
                 tryRemote { gone { remote.deleteMemo(remoteMemoId(remoteMemo)) } }.also { if (it) deleteIfUnchanged(local) }
             ServerStep.PUSH -> pushLocalMemo(local.identifier)
-            ServerStep.CONFLICT -> duplicateConflict(local, remoteMemo)
+            ServerStep.CONFLICT -> keepBoth(local, remoteMemo)
         }
     }
 
@@ -598,8 +651,11 @@ class SyncingRepository(
         return found.isNotEmpty()
     }
 
-    /** [looked]: the server's list was read a moment ago and what was sent without an answer isn't on it. */
-    private suspend fun pushLocalMemo(identifier: String, forceCreate: Boolean = false, looked: Boolean = false): Boolean {
+    /**
+     * [looked]: the server's list was read a moment ago and what was sent without an answer isn't on it. [ask]: it wasn't,
+     * so another device may have changed the memo since the last sync; the server is asked first.
+     */
+    private suspend fun pushLocalMemo(identifier: String, forceCreate: Boolean = false, looked: Boolean = false, ask: Boolean = false): Boolean {
         pendingDetailedError = null
         val local = db.getMemoById(identifier, accountKey) ?: return true
         val before = if (forceCreate || local.remoteId == null) db.getPendingCreates(accountKey).filter { it.memoId == identifier } else emptyList()
@@ -611,8 +667,21 @@ class SyncingRepository(
                 if (db.getMemoById(identifier, accountKey)?.remoteId.let { it == null || it == local.remoteId }) return false
                 val linked = db.getMemoById(identifier, accountKey) ?: return true
                 val theirs = onServer.orEmpty().firstOrNull { it.remoteId == linked.remoteId }
-                if (theirs != null && !linked.isDeleted && linked.lastSyncedAt == Instant.EPOCH) return duplicateConflict(linked, theirs)
+                if (theirs != null && !linked.isDeleted && linked.lastSyncedAt == Instant.EPOCH) return keepBoth(linked, theirs)
                 return pushLocalMemo(identifier, looked = true)
+            }
+        }
+
+        if (ask && !forceCreate && local.remoteId != null) {
+            var theirs: RemoteMemo? = null
+            if (!tryRemote { theirs = remote.findMemo(local.remoteId) }) return false
+            theirs?.takeIf { hasRemoteChanged(local, it) }?.let { there ->
+                if (!local.isDeleted) return keepBoth(local, there)
+                // Deleted here, changed there: it comes back with the new text, as in a sync.
+                if (Seen.losesText(there, local.content, knownThere[local.remoteId])) {
+                    applyRemoteMemo(there, local.identifier, expectedLastModified = local.lastModified)
+                    return true
+                }
             }
         }
 
@@ -644,6 +713,7 @@ class SyncingRepository(
             }
             val updated = result
             if (!ok || updated == null) return false
+            knownThere[local.remoteId] = Seen.mark(updated.content)
             reconcileServerCreatedMemo(local, updated.copy(archived = local.archived))
             return true
         }
@@ -696,6 +766,7 @@ class SyncingRepository(
         var remoteMemo = created
         if (!ok || remoteMemo == null) return false
         val createdId = remoteMemoId(remoteMemo)
+        knownThere[createdId] = Seen.mark(remoteMemo.content)
 
         // A new memo can't be created pinned or archived; set those right after.
         if (local.pinned || local.archived) {
@@ -725,25 +796,49 @@ class SyncingRepository(
         return true
     }
 
-    private suspend fun duplicateConflict(local: MemoEntity, remoteMemo: RemoteMemo): Boolean {
-        val copy = local.copy(
-            identifier = UUID.randomUUID().toString(),
-            remoteId = null,
-            needsSync = true,
-            isDeleted = false,
-            lastSyncedAt = null,
-            lastModified = Instant.now(),
-            resources = emptyList(),
-        )
-        change {
-            insertMemo(copy)
-            getMemoResources(local.identifier, accountKey).forEach { r ->
-                insertResource(r.copy(identifier = UUID.randomUUID().toString(), memoId = copy.identifier))
+    /**
+     * The memo was changed here and, as [theirs], on another device. What is here stays in it, also because an editor may
+     * still be open on it. The other text becomes a second memo, and files that came with it stay with the first one.
+     */
+    private suspend fun keepBoth(memo: MemoEntity, theirs: RemoteMemo): Boolean {
+        val remoteId = remoteMemoId(theirs)
+        val updatedAt = theirs.updatedAt ?: theirs.date
+        repeat(MAX_RECONCILE_ATTEMPTS) {
+            val local = db.getMemoById(memo.identifier, accountKey) ?: return true
+            if (local.isDeleted) return false
+            val second = if (Seen.losesText(theirs, local.content, knownThere[remoteId])) {
+                secondMemo(local.copy(content = theirs.content, location = theirs.location, date = theirs.date, visibility = theirs.visibility, archived = theirs.archived))
+            } else {
+                null
             }
+            val written = change {
+                val linked = local.copy(remoteId = remoteId, lastSyncedAt = updatedAt, needsSync = true, lastModified = nextLastModified(local), resources = emptyList())
+                if (!insertMemoIfUnchanged(linked, local.lastModified)) return@change false
+                second?.let(::insertMemo)
+                val here = getMemoResources(local.identifier, accountKey).mapNotNullTo(HashSet()) { it.remoteId }
+                theirs.resources.filter { remoteResourceId(it) !in here }.forEach { insertResource(fromServer(it, local.identifier)) }
+                true
+            }
+            if (!written) return@repeat
+            knownThere[remoteId] = Seen.mark(theirs.content)
+            val first = pushLocalMemo(local.identifier)
+            return (second == null || pushLocalMemo(second.identifier, forceCreate = true)) && first
         }
-        applyRemoteMemo(remoteMemo, local.identifier)
-        return pushLocalMemo(copy.identifier, forceCreate = true)
+        return false
     }
+
+    /** An attachment of the server that isn't on the phone yet. */
+    private fun fromServer(res: RemoteResource, memoId: String) = ResourceEntity(
+        identifier = UUID.randomUUID().toString(),
+        remoteId = remoteResourceId(res),
+        accountKey = accountKey,
+        date = res.date,
+        filename = res.filename,
+        uri = res.uri,
+        localUri = null,
+        mimeType = res.mimeType,
+        memoId = memoId,
+    )
 
     private suspend fun reconcileServerCreatedMemo(pushed: MemoEntity, remoteMemo: RemoteMemo, keepLocal: Boolean = false) {
         // Each write only happens if the row is unchanged since it was read, so an edit landing in
@@ -936,7 +1031,7 @@ class SyncingRepository(
         return true
     }
 
-    private fun enqueuePushMemo(identifier: String) = enqueue(str(R.string.error_push_memo)) { pushLocalMemo(identifier) }
+    private fun enqueuePushMemo(identifier: String) = enqueue(str(R.string.error_push_memo)) { pushLocalMemo(identifier, ask = true) }
 
     private fun enqueuePushResource(identifier: String) = enqueue(str(R.string.error_push_attachment)) { pushLocalResource(identifier) }
 

@@ -365,6 +365,7 @@
     <string name="error_unknown_memo">Unbekanntes Memo</string>
     <string name="error_nothing_to_change">Nichts zu ändern</string>
     <string name="error_list_incomplete">Die Liste des Servers war unvollständig. Was fehlte, bleibt auf diesem Handy.</string>
+    <string name="editor_other_kept">Anderswo auch geändert. Jener Text ist jetzt ein zweites Memo.</string>
     <string name="editor_saved_as_new">Das Memo wurde gelöscht. Dein Text ist jetzt ein neues Memo.</string>
     <string name="error_memo_gone">Dieses Memo existiert nicht mehr</string>
     <string name="error_sync_failed">Synchronisierung fehlgeschlagen</string>

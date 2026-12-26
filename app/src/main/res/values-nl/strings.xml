@@ -329,6 +329,7 @@
     <string name="error_unknown_memo">Onbekende memo</string>
     <string name="error_nothing_to_change">Niets te wijzigen</string>
     <string name="error_list_incomplete">De lijst van de server was onvolledig. Wat ontbrak blijft op deze telefoon.</string>
+    <string name="editor_other_kept">Ook op een ander apparaat gewijzigd. Die tekst is nu een tweede memo.</string>
     <string name="editor_saved_as_new">De memo was verwijderd. Je tekst is nu een nieuwe memo.</string>
     <string name="error_memo_gone">Deze memo bestaat niet meer</string>
     <string name="error_sync_failed">Synchronisatie mislukt</string>

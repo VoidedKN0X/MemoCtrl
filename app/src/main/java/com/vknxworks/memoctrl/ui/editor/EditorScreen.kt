@@ -104,6 +104,7 @@ import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.ResourceEntity
 import com.vknxworks.memoctrl.data.settings.Draft
 import com.vknxworks.memoctrl.data.sync.MemoGoneException
+import com.vknxworks.memoctrl.data.sync.Seen
 import com.vknxworks.memoctrl.data.sync.SyncingRepository
 import com.vknxworks.memoctrl.ui.components.AttachmentChips
 import com.vknxworks.memoctrl.ui.components.ChoiceSheet
@@ -147,16 +148,27 @@ class EditorModel : ViewModel() {
     /** The memo was deleted while it was being edited, and what was typed became a new one: to be said once. */
     var savedAsNew by mutableStateOf(false)
 
+    /** The memo as this editor last read or saved it. */
+    var seen by mutableStateOf<Seen?>(null)
+
+    /** Another device had changed the memo meanwhile, and that text became a second one: to be said once. */
+    var otherKept by mutableStateOf(false)
+
     /** Saves to the memo [id]. When that one is gone meanwhile, what was typed is kept as a new memo. */
     suspend fun saveTo(
         repo: SyncingRepository, id: String, content: String, changed: List<ResourceEntity>?, visibility: MemoVisibility, location: MemoLocation?, deferPush: Boolean = false,
     ): MemoEntity = try {
-        repo.updateMemo(id, content, changed, visibility, deferPush = deferPush, location = MemoLocationChange(location))
+        val before = seen ?: Seen(Seen.mark(content))
+        val (memo, second) = repo.updateSeen(id, before, content, changed, visibility, deferPush = deferPush, location = MemoLocationChange(location))
+        seen = (seen ?: before).copy(mark = Seen.mark(content))
+        if (second) otherKept = true
+        memo
     } catch (e: MemoGoneException) {
         val left = repo.stillHere(resources.toList())
         repo.createMemo(content, visibility, left, deferPush = deferPush, location = location).also { new ->
             autosaveId = new.identifier
             baseline = null
+            seen = Seen.of(new)
             resources.clear()
             resources.addAll(left.map { it.copy(memoId = new.identifier) })
             savedAsNew = true
@@ -169,7 +181,7 @@ class EditorModel : ViewModel() {
             withContext(NonCancellable) {
                 val id = autosaveId
                 if (id == null) {
-                    repo.createMemo(content, visibility, resources.toList(), deferPush = true, location = location).also { autosaveId = it.identifier }
+                    repo.createMemo(content, visibility, resources.toList(), deferPush = true, location = location).also { autosaveId = it.identifier; seen = Seen.of(it) }
                 } else {
                     saveTo(repo, id, content, null, visibility, location, deferPush = true)
                 }
@@ -202,6 +214,8 @@ class EditorModel : ViewModel() {
         val resource = withContext(kotlinx.coroutines.Dispatchers.IO) {
             repo.createResource(name, mime?.toMediaTypeOrNull(), uri, memoId ?: autosaveId)
         }
+        // Known here: taken out again before saving, it doesn't come back as one from another device.
+        seen = seen?.let { it.copy(files = it.files + resource.identifier) }
         resources.add(resource)
     }
 }
@@ -231,6 +245,8 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     var location by rememberSaveable(stateSaver = LocationSaver) { mutableStateOf<MemoLocation?>(null) }
     /** The row autosave made for a new memo, so that it isn't made twice when Android ended the app in between. */
     var autosaveRow by rememberSaveable { mutableStateOf<String?>(null) }
+    /** [Seen.mark] of what this editor last read or saved, for when Android ends the app in between. */
+    var seenMark by rememberSaveable { mutableStateOf<String?>(null) }
     var initialized by remember { mutableStateOf(false) }
     // Only when the text itself came back too: a very long one doesn't, and is read again.
     var restored by rememberSaveable(stateSaver = Saver<Boolean, Boolean>(save = { it && text.text.length <= MAX_SAVED_TEXT }, restore = { it })) { mutableStateOf(false) }
@@ -250,11 +266,16 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
 
     /** Says once that the memo was deleted and the text is in a new one. */
     fun sayIfNew() {
+        if (model.otherKept) {
+            model.otherKept = false
+            Toast.makeText(context, R.string.editor_other_kept, Toast.LENGTH_LONG).show()
+        }
         if (!model.savedAsNew) return
         model.savedAsNew = false
         Toast.makeText(context, R.string.editor_saved_as_new, Toast.LENGTH_LONG).show()
     }
-    LaunchedEffect(model.savedAsNew) { sayIfNew() }
+    LaunchedEffect(model.savedAsNew, model.otherKept) { sayIfNew() }
+    LaunchedEffect(model.seen) { model.seen?.let { seenMark = it.mark } }
 
     /** Where unsaved changes to an existing memo are kept when the app lock closes the editor. */
     val editDraftKey = memoId?.let { com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(accountKey, it) }
@@ -366,7 +387,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     DisposableEffect(Unit) {
         val hook = {
             if (!autosave && !exiting && hasChanges()) {
-                val draft = Draft(latestText.text, latestLocation)
+                val draft = Draft(latestText.text, latestLocation, model.seen?.mark.takeIf { memoId != null })
                 if (memoId != null) c.keepEdit(repo, memoId, draft, visibility) else c.keepDraft(accountKey, draft)
             }
         }
@@ -439,6 +460,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
             autosaveRow?.let { repo.getMemo(it) }?.takeIf { !it.isDeleted }?.let { own ->
                 model.autosaveId = own.identifier
                 model.resources.addAll(own.resources)
+                model.seen = Seen.of(own).let { it.copy(mark = seenMark ?: it.mark) }
             }
             val row = memoId?.let { repo.getMemo(it) }
             when {
@@ -446,6 +468,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                     model.baseline = row
                     model.resources.clear()
                     model.resources.addAll(row.resources)
+                    model.seen = Seen.of(row).let { if (restored) it.copy(mark = seenMark ?: it.mark) else it }
                     if (!restored) {
                         location = row.location
                         text = TextFieldValue(row.content, TextRange(row.content.length))
@@ -456,6 +479,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                             if (kept.content.isNotEmpty()) {
                                 text = TextFieldValue(kept.content, TextRange(kept.content.length))
                                 location = kept.location
+                                kept.from?.let { from -> model.seen = model.seen?.copy(mark = from) }
                                 c.settings.clearDraft(editDraftKey)
                                 toast(context.getString(R.string.editor_restored))
                             }
@@ -516,7 +540,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         onDispose {
             if (!autosave && initialized && !exiting) {
                 if (usesDraft) c.keepDraft(accountKey, Draft(text.text, location))
-                else if (memoId != null && hasChanges()) c.keepEdit(repo, memoId, Draft(text.text, location), visibility)
+                else if (memoId != null && hasChanges()) c.keepEdit(repo, memoId, Draft(text.text, location, model.seen?.mark), visibility)
             }
         }
     }
