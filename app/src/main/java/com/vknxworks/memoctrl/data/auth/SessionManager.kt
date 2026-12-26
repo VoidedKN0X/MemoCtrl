@@ -331,9 +331,13 @@ class SessionManager(
         _active.value?.let { s -> list.firstOrNull { it.key == s.account.key }?.let { _active.value = s.copy(account = it) } }
     }
 
-    /** The app lock is being turned off (while unlocked): go back to Keystore-only encryption. */
+    /**
+     * The app lock is being turned off (while unlocked): go back to Keystore-only encryption. Throws when the secure storage
+     * doesn't answer now; the lock has to stay on then, or the sign-ins would be lost with it.
+     */
     suspend fun unsealTokens() = mutex.withLock {
         val list = _accounts.value.map { acc ->
+            withContext(Dispatchers.Default) { KeystoreCrypto.decryptUnlessBusy(acc.tokenEnc) }
             val token = tokenOf(acc) ?: return@map acc
             acc.copy(tokenEnc = withContext(Dispatchers.Default) { KeystoreCrypto.encrypt(token) })
         }

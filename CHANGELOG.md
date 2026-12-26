@@ -13,9 +13,15 @@ CHECKED_LINE
 - **A memo with photos that was deleted on another device while you changed it here is sent again.** The server deletes the photos with the memo and then refused your version, because it named them, so it stayed on your phone with an error. Photos with a copy on this phone are now sent again too. One without a copy is gone with the deleted memo.
 - When the answer to a new memo got lost and only who can see it was changed on another device, your next change to it no longer leaves a second memo with the same text.
 - Known: a photo that another device took out of a memo while you changed the text here can come back, when the server refuses your change and this phone still has a copy of the photo.
+- Turning the lock off is refused when the app locks at that same moment.
+- Back and Cancel no longer leave a PIN page while your PIN is being checked or saved. The page says "Saving…" meanwhile.
+- The PIN keys no longer move when a longer message comes or goes.
+- The message when "Forgot PIN?" couldn't delete everything is short enough to be read whole.
+- "Not known if it was done" now comes first in the message after a change without an answer, so that it isn't cut off.
 - After a wrong PIN, some of the keys you had pressed lost their background.
 
 ### Changed
+- **Turning on fingerprint unlock asks for your PIN first.** That way nobody can add their own finger while the app happens to be open. If it is on already, nothing changes.
 - When a second memo with the text from another device is made while your change is sent, MemoCtrl now says so in the list.
 
 ## v0.16.7 (2026-12-26)

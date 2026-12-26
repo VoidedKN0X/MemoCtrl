@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -152,24 +151,7 @@ fun SettingsScreen() {
                         icon = Icons.Outlined.Fingerprint,
                         enabled = bioAvailable || c.vault.biometricEnabled,
                     ) { on ->
-                        if (!on) {
-                            c.vault.disableBiometric()
-                        } else {
-                            val activity = context.findActivity() ?: return@GroupSwitch
-                            val failed = context.getString(R.string.lock_fingerprint_setup_failed)
-                            val cipher = c.vault.biometricEnrolCipher() ?: run {
-                                Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-                                return@GroupSwitch
-                            }
-                            AppLock.biometricPrompt(
-                                activity,
-                                context.getString(R.string.lock_fingerprint_enable_title),
-                                context.getString(R.string.lock_fingerprint_enable_subtitle),
-                                cipher,
-                            ) { unlocked ->
-                                if (!c.vault.finishBiometricEnrol(unlocked)) Toast.makeText(context, failed, Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        if (!on) c.vault.disableBiometric() else if (bioAvailable) AppLock.request = PinRequest.FINGERPRINT
                     }
                     GroupChoice(
                         stringResource(R.string.lock_again),

@@ -83,6 +83,7 @@
     <string name="lock_repeat_pin">Dieselbe PIN noch einmal eingeben</string>
     <string name="lock_too_easy">Zu leicht zu erraten. Versuche eine weniger offensichtliche PIN.</string>
     <string name="lock_mismatch">Die PINs stimmen nicht überein. Fang noch einmal an.</string>
+    <string name="lock_saving">Wird gespeichert…</string>
     <string name="lock_save_failed">PIN konnte nicht gespeichert werden. Versuche es erneut.</string>
     <string name="lock_off_failed">Die Sperre konnte nicht ausgeschaltet werden und ist noch an. Versuche es noch einmal.</string>
     <string name="lock_next">Weiter</string>
@@ -626,7 +627,7 @@
     <string name="not_encrypted_public">Unverschlüsselt über das Internet: Jeder auf dem Weg kann deine Memos und dein Token lesen. Stelle den Server auf HTTPS um.</string>
     <string name="signed_out_token_kept_title">Auf diesem Telefon abgemeldet</string>
     <string name="signed_out_token_kept">Dein Server hat das Zugriffstoken von MemoCtrl behalten. Um es zu beenden, lösche es auf der Website deines Servers in den Einstellungen deines Kontos.</string>
-    <string name="error_no_answer">Der Server hat nicht geantwortet, daher ist nicht bekannt, ob das ausgeführt wurde. Sieh zuerst nach, bevor du es wiederholst.</string>
+    <string name="error_no_answer">Unklar, ob es ausgeführt wurde: keine Antwort. Erst nachsehen.</string>
     <string name="error_memo_no_answer">Der Server hat nicht geantwortet, daher ist nicht bekannt, ob dein neues Memo dort gespeichert wurde. MemoCtrl behält es und sucht es, bevor es noch einmal gesendet wird. Auf Servern vor Memos 0.25.3 kannst du am Ende zwei haben.</string>
     <string name="memos_unreadable_title">Die Memos auf diesem Handy sind nicht lesbar</string>
     <string name="memos_unreadable_body">Die Datei, in der MemoCtrl seine Memos speichert, ist beschädigt. Es wurde nichts gelöscht, und solange dies angezeigt wird, wird nichts synchronisiert.</string>
@@ -649,5 +650,5 @@
     <string name="signed_out_left">Einige Memos oder Anhänge dieses Kontos konnten nicht von diesem Telefon gelöscht werden. Den Speicher von MemoCtrl in den Android-Einstellungen zu löschen, entfernt alles von jedem Konto.</string>
     <string name="not_signed_out_title">Nicht abgemeldet</string>
     <string name="not_signed_out">Das konnte auf diesem Telefon nicht gespeichert werden, es wurde nichts geändert. Ist der Speicher voll?</string>
-    <string name="lock_erase_failed">Die App-Sperre ist noch an: Etwas konnte nicht gelöscht werden. Versuche es erneut oder lösche den Speicher von MemoCtrl in den Android-Einstellungen.</string>
+    <string name="lock_erase_failed">Die Sperre ist noch an: Nicht alles ist gelöscht. Versuche es erneut.</string>
 </resources>

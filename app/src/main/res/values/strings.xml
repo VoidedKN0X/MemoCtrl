@@ -92,6 +92,7 @@
     <string name="lock_repeat_pin">Enter the same PIN again</string>
     <string name="lock_too_easy">Too easy to guess. Try a less obvious PIN.</string>
     <string name="lock_mismatch">The PINs didn\'t match. Start again.</string>
+    <string name="lock_saving">Saving…</string>
     <string name="lock_save_failed">Couldn\'t save the PIN. Try again.</string>
     <string name="lock_off_failed">The lock couldn\'t be turned off and is still on. Try again.</string>
     <string name="lock_next">Next</string>
@@ -510,7 +511,7 @@
     <string name="not_encrypted_public">Not encrypted, over the internet: anyone on the way can read your memos and token. Switch the server to HTTPS.</string>
     <string name="signed_out_token_kept_title">Signed out on this phone</string>
     <string name="signed_out_token_kept">Your server kept MemoCtrl\'s access token. To end it, delete it on your server\'s website, in the settings of your account.</string>
-    <string name="error_no_answer">The server didn\'t answer, so it isn\'t known whether this was done. Look first before you do it again.</string>
+    <string name="error_no_answer">Not known if it was done: no answer. Check before you repeat it.</string>
     <string name="error_memo_no_answer">The server didn\'t answer, so it isn\'t known whether your new memo was saved there. MemoCtrl keeps it and looks for it before sending it again. On servers older than Memos 0.25.3 you can end up with two.</string>
     <string name="memos_unreadable_title">The memos on this phone can\'t be read</string>
     <string name="memos_unreadable_body">The file MemoCtrl keeps its memos in is damaged. Nothing was deleted, and nothing is synced while this is on the screen.</string>
@@ -533,5 +534,5 @@
     <string name="signed_out_left">Some memos or attachments of this account couldn\'t be deleted from this phone. Clearing MemoCtrl\'s storage in Android\'s settings deletes everything of every account.</string>
     <string name="not_signed_out_title">Not signed out</string>
     <string name="not_signed_out">That couldn\'t be saved on this phone, so nothing changed. Is the storage full?</string>
-    <string name="lock_erase_failed">The app lock is still on: something couldn\'t be deleted. Try again, or clear MemoCtrl\'s storage in Android\'s settings.</string>
+    <string name="lock_erase_failed">The app lock is still on: not everything could be deleted. Try again.</string>
 </resources>
