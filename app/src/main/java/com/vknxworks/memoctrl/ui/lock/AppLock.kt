@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.lock
 
+import android.annotation.SuppressLint
 import com.vknxworks.memoctrl.ui.theme.pulseBackground
 import android.app.Activity
 import android.app.KeyguardManager
@@ -370,6 +371,7 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /** Shows [content] only while the app is unlocked (or the lock is off). */
+@SuppressLint("StateFlowValueCalledInComposition") // the share that waits counts at the moment of the unlock only
 @Composable
 fun AppLockGate(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -747,7 +749,7 @@ private fun PinLockScreen() {
             title = stringResource(R.string.lock_forgot_title),
             // Memos of "On this phone" aren't on any server: say they're deleted too.
             body = stringResource(R.string.lock_forgot_body) +
-                (if (c.sessions.accounts.value.any { it.isLocal }) " " + stringResource(R.string.lock_forgot_body_local) else "") +
+                (if (c.sessions.accounts.collectAsState().value.any { it.isLocal }) " " + stringResource(R.string.lock_forgot_body_local) else "") +
                 (if (remember { c.sessions.hasKept() }) "\n\n" + stringResource(R.string.forget_kept) else "") +
                 (if (remember { AppLock.screenLockSet(context) }) "\n\n" + stringResource(R.string.lock_forgot_screen_lock) else ""),
             confirm = stringResource(R.string.lock_forgot_confirm),

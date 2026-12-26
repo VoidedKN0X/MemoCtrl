@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.nav
 
+import androidx.compose.runtime.collectAsState
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun MemosUnreadableScreen(problem: MemoDatabase.Problem) {
     val c = LocalContext.current.container
-    val local = c.sessions.active.value?.account?.isLocal == true
+    val local = c.sessions.active.collectAsState().value?.account?.isLocal == true
     UnreadableScreen(
         title = R.string.memos_unreadable_title,
         body = stringResource(if (problem.damaged) R.string.memos_unreadable_body else R.string.memos_unreadable_now),

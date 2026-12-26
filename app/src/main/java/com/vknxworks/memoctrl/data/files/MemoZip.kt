@@ -374,7 +374,7 @@ object MemoZip {
                                 .let { if (it == null) badRecords++ else records[name] = it }
                         lower.endsWith(".md") || lower.endsWith(".markdown") || lower.endsWith(".txt") ->
                             zip.readCapped(MAX_TEXT_BYTES)?.let { bytes ->
-                                texts[name] = String(bytes).removePrefix("﻿")
+                                texts[name] = String(bytes).removePrefix("\uFEFF")
                                 loose += name to e.time
                             } ?: run { longTexts++ }
                         name.startsWith("attachments/") -> {

@@ -92,6 +92,9 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = false
+        // Compose lint (1.9+) flags every context.getString() in a composable function, including the ones in click
+        // handlers and callbacks that run long after composition (toasts, the fingerprint prompt). Those are fine.
+        disable += "LocalContextGetResourceValueCall"
     }
 }
 

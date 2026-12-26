@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.data.sync
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -88,6 +89,7 @@ object BackgroundSync {
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** "Background sync failed": no memo text, account or server name, so it's fine on the lock screen. */
+    @SuppressLint("MissingPermission") // canNotify asks for it
     fun notifyFailure(context: Context) {
         if (!canNotify(context)) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return

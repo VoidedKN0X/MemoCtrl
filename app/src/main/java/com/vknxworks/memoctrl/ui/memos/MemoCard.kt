@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.memos
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.graphics.Color
 import android.content.Context
 import android.content.Intent
@@ -288,7 +289,7 @@ fun MemoActionsSheet(memo: MemoEntity, onDismiss: () -> Unit) {
         }
         return
     }
-    val remoteUrl = memo.remoteId?.let { id -> c.sessions.active.value?.remote?.memoUrl(id) }
+    val remoteUrl = memo.remoteId?.let { id -> c.sessions.active.collectAsState().value?.remote?.memoUrl(id) }
     val actions = buildList {
         if (memo.archived) {
             add(SheetAction(stringResource(R.string.restore), Icons.Outlined.Restore) { c.runTask { c.repo.restoreMemo(memo.identifier) } })
