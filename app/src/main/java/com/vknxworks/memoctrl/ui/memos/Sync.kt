@@ -34,7 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.memoctrl.AppContainer
 import com.vknxworks.memoctrl.container
 import com.vknxworks.memoctrl.data.auth.SyncCheck
+import com.vknxworks.memoctrl.data.sync.SecondMemos
 import com.vknxworks.memoctrl.ui.components.friendlyMessage
+import com.vknxworks.memoctrl.ui.lock.AppLock
 import com.vknxworks.memoctrl.ui.nav.AddAccountRoute
 import com.vknxworks.memoctrl.ui.nav.LocalNavigator
 import kotlinx.coroutines.CancellationException
@@ -156,8 +158,13 @@ fun SyncButton(sync: ManualSync) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(repo, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            repo.secondMemos.collect { Toast.makeText(context, R.string.second_memo_made, Toast.LENGTH_LONG).show() }
+        // Resumed, not started: by then the app knows whether it locks as you come back.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            SecondMemos.waiting.collect {
+                if (SecondMemos.sayNow(repo.accountKey, locked = c.vault.enabled && !AppLock.unlocked)) {
+                    Toast.makeText(context, R.string.second_memo_made, Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
     IconButton(onClick = { sync.start() }, enabled = !status.syncing && !sync.running) {

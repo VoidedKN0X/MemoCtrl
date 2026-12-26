@@ -33,7 +33,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +41,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,9 +84,7 @@ class SyncingRepository(
     private val _syncStatus = MutableStateFlow(SyncStatus())
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
 
-    private val _secondMemos = Channel<Unit>(Channel.CONFLATED)
-    /** The text of another device became a second memo while a change was sent: to be said once, when the list is shown. */
-    val secondMemos: Flow<Unit> = _secondMemos.receiveAsFlow()
+    private val askedForFiles = AskedForFiles()
 
     val user: User get() = currentUser
 
@@ -555,7 +551,7 @@ class SyncingRepository(
             }
             override suspend fun sendAsNew(memo: MemoEntity) {
                 // Its files usually went with it on the server.
-                if (!sendGoneFilesAgain(memo.identifier) || !pushLocalMemo(memo.identifier, forceCreate = true)) recordFailure()
+                if (!sendGoneFilesAgain(memo, asNew = true) || !pushLocalMemo(memo.identifier, forceCreate = true)) recordFailure()
             }
         })
         if (left != null) throw ApiException(str(R.string.error_list_incomplete))
@@ -743,14 +739,14 @@ class SyncingRepository(
                         location = if (remote.supportsLocation) MemoLocationChange(local.location) else null,
                     )
                 } catch (e: ApiException) {
-                    refused = true
+                    refused = e.aboutWhatWasSent
                     throw e
                 }
             }
             val updated = result
             if (!ok || updated == null) {
                 // It may be about a file that isn't there any more; the next try goes without it, or with a new one.
-                if (refused) sendGoneFilesAgain(identifier)
+                if (refused) sendGoneFilesAgain(local, asNew = false)
                 return false
             }
             change { if (getMemoById(identifier, accountKey) != null) putOnServer(identifier, (getOnServer(identifier) ?: sent).answered(updated.content, sent)) }
@@ -870,7 +866,7 @@ class SyncingRepository(
                 true
             }
             if (!written) return@repeat
-            if (second != null) _secondMemos.trySend(Unit)
+            if (second != null) SecondMemos.made(accountKey)
             val first = pushLocalMemo(local.identifier)
             return (second == null || pushLocalMemo(second.identifier, forceCreate = true)) && first
         }
@@ -916,10 +912,15 @@ class SyncingRepository(
     /**
      * Files of a memo that the server doesn't have any more, because it was deleted on another device: a memo that names one
      * is refused. One with a copy on this phone is sent again as a new file; without a copy there is nothing left of it.
-     * False when the server couldn't be asked.
+     * Asked once for the memo as it is now. False when the server couldn't be asked.
      */
-    private suspend fun sendGoneFilesAgain(identifier: String): Boolean {
-        for (r in db.getMemoResources(identifier, accountKey)) {
+    private suspend fun sendGoneFilesAgain(memo: MemoEntity, asNew: Boolean): Boolean {
+        val identifier = memo.identifier
+        val files = db.getMemoResources(identifier, accountKey)
+        // [asNew]: the memo was deleted there after all, and its files with it since the last time.
+        val state = listOf(asNew, memo.lastModified, files.map { it.remoteId })
+        if (!askedForFiles.isNew(identifier, state)) return true
+        for (r in files) {
             val remoteId = r.remoteId ?: continue
             var there: Boolean? = null
             if (!tryRemote { there = remote.hasResource(remoteId) }) return false
@@ -927,6 +928,7 @@ class SyncingRepository(
             val copy = existingLocalFile(r)?.toUri()?.toString()
             change { if (copy != null) insertResource(r.copy(remoteId = null, uri = copy, localUri = copy)) else deleteResource(r) }
         }
+        askedForFiles.done(identifier, state)
         return true
     }
 

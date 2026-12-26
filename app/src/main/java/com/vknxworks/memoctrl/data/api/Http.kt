@@ -52,6 +52,9 @@ class ApiException(
     val notFound: Boolean = false,
 ) : IOException(message) {
     val isUnauthorized: Boolean get() = status == 401 || status == 403
+
+    /** The server refused what was sent. Not when it is about who sends it (401, 403) or how often (429). */
+    val aboutWhatWasSent: Boolean get() = status >= 400 && !isUnauthorized && status != 429
 }
 
 /** A change went to the server and no answer came: it may have been carried out or not. */

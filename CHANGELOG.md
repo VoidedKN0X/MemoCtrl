@@ -12,6 +12,7 @@ CHECKED_LINE
 - **A change no longer fails because the server closed an idle connection.** Many servers close a connection after a few seconds without a request. The next change was then sent on it and never arrived, and stayed waiting with an error until the next try, because a change must never be sent twice. Every change now gets a new connection, and still goes out once.
 - **A memo with photos that was deleted on another device while you changed it here is sent again.** The server deletes the photos with the memo and then refused your version, because it named them, so it stayed on your phone with an error. Photos with a copy on this phone are now sent again too. One without a copy is gone with the deleted memo.
 - When the answer to a new memo got lost and only who can see it was changed on another device, your next change to it no longer leaves a second memo with the same text.
+- Known: a photo that another device took out of a memo while you changed the text here can come back, when the server refuses your change and this phone still has a copy of the photo.
 
 ### Changed
 - When a second memo with the text from another device is made while your change is sent, MemoCtrl now says so in the list.
