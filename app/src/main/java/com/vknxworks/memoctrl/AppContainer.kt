@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
@@ -168,6 +169,27 @@ class AppContainer(val context: Context) {
     fun keepDraft(key: String, draft: com.vknxworks.memoctrl.data.settings.Draft) {
         val text = settings.draftText(draft)
         appScope.launch { settings.storeDraft(key, text) }
+    }
+
+    /** The memo and text that last became a new memo in [keepEdit]: a closing editor asks more than once. */
+    private var keptAsNew: Pair<String, String>? = null
+
+    /** Keeps changes to the memo [memoId], or makes a new memo of them when a sync removed that one meanwhile. */
+    fun keepEdit(repo: SyncingRepository, memoId: String, draft: com.vknxworks.memoctrl.data.settings.Draft, visibility: com.vknxworks.memoctrl.data.model.MemoVisibility) {
+        val text = settings.draftText(draft)
+        appScope.launch {
+            val drafts = settings.editDrafts(repo.accountKey)
+            drafts.lock.withLock {
+                settings.storeDraft(com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(repo.accountKey, memoId), text)
+                if (draft.content.isBlank()) return@withLock
+                runCatching {
+                    if (repo.getMemo(memoId) != null) return@runCatching
+                    if (keptAsNew != memoId to draft.content) repo.createMemo(draft.content, visibility, emptyList(), location = draft.location)
+                    keptAsNew = memoId to draft.content
+                    drafts.clear(memoId)
+                }
+            }
+        }
     }
 
     /** Locked: wipe the key from memory and close the session that holds the login. */

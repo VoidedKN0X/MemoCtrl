@@ -750,6 +750,7 @@ class SessionManager(
             onUserSynced = { user -> onUserSynced(acc.key, user) },
             // Without its login a server only shows what is public, and a sync would take the rest for deleted.
             signedIn = token != null,
+            drafts = settings.editDrafts(acc.key),
         )
         _active.value = ActiveSession(acc, token.orEmpty(), repo, loginLost = token == null)
     }

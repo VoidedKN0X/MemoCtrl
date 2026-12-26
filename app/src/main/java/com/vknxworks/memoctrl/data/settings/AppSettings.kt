@@ -10,6 +10,7 @@ import com.vknxworks.memoctrl.data.UNREADABLE
 import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.data.appPrefs
 import com.vknxworks.memoctrl.data.lock.LockVault
+import com.vknxworks.memoctrl.data.sync.EditDrafts
 import com.vknxworks.memoctrl.data.model.MemoLocation
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
 
 enum class ThemeChoice(@StringRes val label: Int) {
     SYSTEM(R.string.theme_system),
@@ -184,10 +186,22 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 
     private fun draftKey(accountKey: String) = stringPreferencesKey("draft_" + hash(accountKey))
 
-    suspend fun draft(accountKey: String): Draft {
+    suspend fun draft(accountKey: String): Draft = draftIfOpen(accountKey) ?: Draft()
+
+    /** Null when there is a draft that can't be opened now, because the app is locked. */
+    private suspend fun draftIfOpen(accountKey: String): Draft? {
         val stored = context.appPrefs.data.first()[draftKey(accountKey)] ?: return Draft()
-        val raw = (if (LockVault.isSealed(stored)) vault?.open(stored) else stored) ?: return Draft()
+        val raw = (if (LockVault.isSealed(stored)) vault?.open(stored) else stored) ?: return null
         return parseDraft(raw) ?: Draft()
+    }
+
+    private val editLock = Mutex()
+
+    /** The changes to memos of [accountKey] that were kept aside. */
+    fun editDrafts(accountKey: String): EditDrafts = object : EditDrafts {
+        override val lock = editLock
+        override suspend fun read(memoId: String) = draftIfOpen(editDraft(accountKey, memoId))
+        override suspend fun clear(memoId: String) = clearDraft(editDraft(accountKey, memoId))
     }
 
     private fun parseDraft(raw: String): Draft? =

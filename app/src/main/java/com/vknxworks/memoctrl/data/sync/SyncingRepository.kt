@@ -71,6 +71,7 @@ class SyncingRepository(
     private val onUserSynced: suspend (User) -> Unit = {},
     /** False when the saved login can't be opened: changes are kept for later and the server is left alone. */
     private val signedIn: Boolean = true,
+    private val drafts: EditDrafts? = null,
 ) {
     private var currentUser: User = initialUser
     private val operationMutex = Mutex()
@@ -269,11 +270,8 @@ class SyncingRepository(
 
         if (resources != null) {
             val keep = resources.mapTo(HashSet()) { it.identifier }
-            db.getMemoResources(identifier, accountKey).forEach { existing ->
-                if (existing.identifier !in keep) {
-                    deleteLocalFile(existing)
-                    db.deleteResource(existing.identifier)
-                }
+            db.batch {
+                getMemoResources(identifier, accountKey).filter { it.identifier !in keep }.forEach { dropResource(this, it) }
             }
             resources.forEach { db.attachResourceToMemo(it, identifier, accountKey) }
         }
@@ -341,14 +339,16 @@ class SyncingRepository(
     suspend fun deleteResource(identifier: String) {
         val resource = db.getResourceById(identifier, accountKey) ?: return
         val memoId = resource.memoId
-        deleteLocalFile(resource)
-        db.deleteResource(resource.identifier)
+        val elsewhere = db.batch {
+            dropResource(this, resource)
+            resource.remoteId != null && isRemoteUsed(resource.remoteId, accountKey)
+        }
         if (!memoId.isNullOrBlank()) {
             db.getMemoById(memoId, accountKey)?.let { memo ->
                 db.insertMemo(memo.copy(needsSync = pending, lastModified = nextLastModified(memo)))
             }
         }
-        resource.remoteId?.let { enqueueDeleteRemoteResource(it) }
+        if (!elsewhere) resource.remoteId?.let { enqueueDeleteRemoteResource(it) }
         if (!memoId.isNullOrBlank()) enqueuePushMemo(memoId)
         refreshUnsyncedCount()
     }
@@ -360,12 +360,14 @@ class SyncingRepository(
         val canonical = downloaded.inputStream().use {
             files.saveFile(accountKey, it, "${resource.identifier}_${resource.filename}")
         }.toString()
-        resource.localUri?.takeIf { it != canonical }?.toUri()?.let { if (it.scheme == "file") files.deleteFile(it) }
         val updated = resource.copy(
             uri = if (resource.remoteId == null && resource.uri.toUri().scheme == "file") canonical else resource.uri,
             localUri = canonical,
         )
-        db.insertResource(updated)
+        db.batch {
+            insertResource(updated)
+            dropFile(this, resource)
+        }
         return updated
     }
 
@@ -467,7 +469,7 @@ class SyncingRepository(
         val left = MissingMemos.settle(missing, remote::findMemo, object : MissingMemos.Phone {
             override suspend fun read(identifier: String) = db.getMemoById(identifier, accountKey)
             override suspend fun hasUnsent(memo: MemoEntity) = memo.needsSync || db.getMemoResources(memo.identifier, accountKey).any { it.remoteId == null }
-            override suspend fun delete(memo: MemoEntity) = deleteIfUnchanged(memo)
+            override suspend fun delete(memo: MemoEntity) = removeGone(memo)
             override suspend fun merge(memo: MemoEntity, onServer: RemoteMemo) {
                 if (!mergeWithServer(onServer, mapOf(remoteMemoId(onServer) to memo))) recordFailure()
             }
@@ -733,9 +735,11 @@ class SyncingRepository(
             lastModified = Instant.now(),
             resources = emptyList(),
         )
-        db.insertMemo(copy)
-        db.getMemoResources(local.identifier, accountKey).forEach { r ->
-            db.insertResource(r.copy(identifier = UUID.randomUUID().toString(), memoId = copy.identifier))
+        db.batch {
+            insertMemo(copy)
+            getMemoResources(local.identifier, accountKey).forEach { r ->
+                insertResource(r.copy(identifier = UUID.randomUUID().toString(), memoId = copy.identifier))
+            }
         }
         applyRemoteMemo(remoteMemo, local.identifier)
         return pushLocalMemo(copy.identifier, forceCreate = true)
@@ -850,11 +854,7 @@ class SyncingRepository(
         val remoteIds = remoteMemo.resources.mapTo(HashSet()) { remoteResourceId(it) }
         currentResources.forEach { r ->
             if (keepPendingResources && r.remoteId == null) return@forEach
-            if (r.remoteId !in remoteIds) {
-                // After a conflict the copy of the memo has the same file, which may still have to be sent.
-                if (!db.isFileShared(r)) deleteLocalFile(r)
-                db.deleteResource(r.identifier)
-            }
+            if (r.remoteId !in remoteIds) dropResource(db, r)
         }
         remoteMemo.resources.forEach { res ->
             val rid = remoteResourceId(res)
@@ -996,9 +996,20 @@ class SyncingRepository(
 
     /** Deletes [memo] from the phone with its files, unless it changed since it was read. False when it stays. */
     private suspend fun deleteIfUnchanged(memo: MemoEntity): Boolean {
-        val files = db.batch { deleteMemoIfUnchanged(memo) } ?: return false
-        files.forEach(::deleteLocalFile)
+        val resources = db.batch { deleteMemoIfUnchanged(memo) } ?: return false
+        db.batch { resources.forEach { dropFile(this, it) } }
         return true
+    }
+
+    /** The server doesn't have [memo] any more. Changes to it that the app lock kept aside become a new memo first. */
+    private suspend fun removeGone(memo: MemoEntity): Boolean {
+        if (memo.isDeleted || drafts == null) return deleteIfUnchanged(memo)
+        return drafts.lock.withLock {
+            val settled = MissingMemos.keepDraft(memo, { drafts.read(memo.identifier) }, { drafts.clear(memo.identifier) }) {
+                createMemo(it.content, memo.visibility, emptyList(), location = it.location)
+            }
+            settled && deleteIfUnchanged(memo)
+        }
     }
 
     /** What of [resources] is still on the phone after their memo went, to put them in a new one. */
@@ -1008,8 +1019,9 @@ class SyncingRepository(
 
     private suspend fun permanentlyDeleteMemo(identifier: String) {
         db.getMemoById(identifier, accountKey) ?: return
-        db.getMemoResources(identifier, accountKey).forEach { deleteLocalFile(it) }
+        val resources = db.getMemoResources(identifier, accountKey)
         db.deleteMemo(identifier)
+        db.batch { resources.forEach { dropFile(this, it) } }
     }
 
     private fun fileOf(uri: String): File? {
@@ -1022,9 +1034,20 @@ class SyncingRepository(
     private fun existingLocalFile(resource: ResourceEntity): File? =
         (resource.localUri?.let(::fileOf) ?: fileOf(resource.uri))?.takeIf { it.exists() }
 
-    private fun deleteLocalFile(resource: ResourceEntity) {
-        val uri = resource.localUri?.toUri() ?: resource.uri.toUri().takeIf { it.scheme == "file" }
-        if (uri != null && uri.scheme == "file") files.deleteFile(uri)
+    /** Takes an attachment away, with its file. */
+    private fun dropResource(db: MemoDatabase.Batch, resource: ResourceEntity) {
+        db.deleteResource(resource.identifier)
+        dropFile(db, resource)
+    }
+
+    /**
+     * Deletes the file of an attachment that is gone from the database (or has another file now). The only place that does
+     * it: the file stays as long as another attachment has it, which may still have to be sent.
+     */
+    private fun dropFile(db: MemoDatabase.Batch, resource: ResourceEntity) {
+        val address = resource.localUri ?: resource.uri
+        val uri = address.toUri()
+        if (uri.scheme == "file" && !db.isFileUsed(address)) files.deleteFile(uri)
     }
 
     private fun remoteMemoId(memo: RemoteMemo): String =

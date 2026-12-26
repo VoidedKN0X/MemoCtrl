@@ -2,7 +2,9 @@ package com.vknxworks.memoctrl.data.sync
 
 import com.vknxworks.memoctrl.data.model.MemoEntity
 import com.vknxworks.memoctrl.data.model.RemoteMemo
+import com.vknxworks.memoctrl.data.settings.Draft
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import java.io.IOException
 
 /**
@@ -66,9 +68,31 @@ internal object MissingMemos {
         return null
     }
 
+    /**
+     * Before [memo] goes: what was changed in it and kept aside when the app locked becomes a new memo, and only then the
+     * draft goes. False when there is a draft that can't be opened now: the memo has to stay until it can.
+     */
+    suspend fun keepDraft(memo: MemoEntity, read: suspend () -> Draft?, clear: suspend () -> Unit, create: suspend (Draft) -> Unit): Boolean {
+        val draft = read() ?: return false
+        if (draft.content.isBlank()) return true
+        if (draft.content != memo.content || draft.location != memo.location) create(draft)
+        clear()
+        return true
+    }
+
     /** So many that are there after all: the list is no good, and asking for every memo by itself would take long. */
     const val ENOUGH = 20
     private const val ATTEMPTS = 3
+}
+
+/** Changes to memos that were kept aside when the app lock closed the editor, by the memo's id on the phone. */
+interface EditDrafts {
+    /** Held while a memo goes and while a draft is kept, so that no draft is left for a memo that isn't there. */
+    val lock: Mutex
+
+    /** An empty draft when there is none; null when there is one that can't be opened now. */
+    suspend fun read(memoId: String): Draft?
+    suspend fun clear(memoId: String)
 }
 
 /** The memo isn't on the phone any more: it was deleted here or, found out by a sync, on the server. */

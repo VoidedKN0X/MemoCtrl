@@ -366,7 +366,8 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     DisposableEffect(Unit) {
         val hook = {
             if (!autosave && !exiting && hasChanges()) {
-                c.keepDraft(editDraftKey ?: accountKey, Draft(latestText.text, latestLocation))
+                val draft = Draft(latestText.text, latestLocation)
+                if (memoId != null) c.keepEdit(repo, memoId, draft, visibility) else c.keepDraft(accountKey, draft)
             }
         }
         AppLock.saveBeforeLock = hook
@@ -515,7 +516,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         onDispose {
             if (!autosave && initialized && !exiting) {
                 if (usesDraft) c.keepDraft(accountKey, Draft(text.text, location))
-                else if (editDraftKey != null && hasChanges()) c.keepDraft(editDraftKey, Draft(text.text, location))
+                else if (memoId != null && hasChanges()) c.keepEdit(repo, memoId, Draft(text.text, location), visibility)
             }
         }
     }

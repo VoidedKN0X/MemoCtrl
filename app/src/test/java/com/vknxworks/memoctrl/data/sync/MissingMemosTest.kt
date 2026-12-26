@@ -6,6 +6,7 @@ import com.vknxworks.memoctrl.data.api.MemosV1
 import com.vknxworks.memoctrl.data.model.MemoEntity
 import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.RemoteMemo
+import com.vknxworks.memoctrl.data.settings.Draft
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -165,6 +166,24 @@ class MissingMemosTest {
         assertNull(left?.error)
         assertEquals(MissingMemos.ENOUGH, phone.done.size)
         assertEquals(50, phone.here.size)
+    }
+
+    private fun keep(memo: MemoEntity, draft: Draft?, fails: Boolean = false): Pair<Any?, List<String>> {
+        val done = ArrayList<String>()
+        val r = runCatching {
+            runBlocking { MissingMemos.keepDraft(memo, { draft }, { done += "cleared" }) { if (fails) throw IOException("full"); done += "new ${it.content}" } }
+        }
+        return r.getOrElse { "error" } to done
+    }
+
+    @Test fun changesKeptByTheAppLockBecomeAMemoBeforeTheirsGoes() {
+        assertEquals(true to listOf("new typed", "cleared"), keep(memo(1), Draft("typed")))
+        assertEquals(true to emptyList<String>(), keep(memo(1), Draft()))
+        assertEquals(true to listOf("cleared"), keep(memo(1), Draft("text 1")))
+        // Can't be opened now: the memo stays, and so does the draft.
+        assertEquals(false to emptyList<String>(), keep(memo(1), null))
+        // The new memo couldn't be written: nothing is cleared, and the memo isn't deleted.
+        assertEquals("error" to emptyList<String>(), keep(memo(1), Draft("typed"), fails = true))
     }
 
     @Test fun theListsThemselvesComeBackShort() = runBlocking {

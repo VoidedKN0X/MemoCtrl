@@ -329,25 +329,26 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             return written
         }
 
-        /** Another attachment has the same file on the phone, such as the one of a memo's copy after a conflict. */
-        fun isFileShared(resource: ResourceEntity): Boolean {
-            val file = resource.localUri ?: resource.uri
-            return sql.queryResources("identifier != ? AND (local_uri = ? OR uri = ?)", arrayOf(resource.identifier, file, file)).isNotEmpty()
-        }
+        /** An attachment has this file. More than one can: a memo's copy after a conflict has the same files. */
+        fun isFileUsed(address: String): Boolean =
+            sql.queryResources("local_uri = ? OR uri = ?", arrayOf(address, address)).isNotEmpty()
+
+        /** An attachment on the phone is this one of the server's. */
+        fun isRemoteUsed(remoteId: String, accountKey: String): Boolean =
+            sql.queryResources("remote_id = ? AND account_key = ?", arrayOf(remoteId, accountKey)).isNotEmpty()
 
         /**
          * Deletes [memo], when nothing about it changed since it was read and nothing of it still has to be sent.
-         * Returns its attachments, whose files can go now, or null when it stays.
+         * Returns the attachments it had, or null when it stays.
          */
         fun deleteMemoIfUnchanged(memo: MemoEntity): List<ResourceEntity>? {
             val now = getMemoById(memo.identifier, memo.accountKey) ?: return emptyList()
             if (now.lastModified != memo.lastModified || now.remoteId != memo.remoteId || now.isDeleted != memo.isDeleted) return null
             val resources = getMemoResources(memo.identifier, memo.accountKey)
             if (!now.isDeleted && (now.needsSync || resources.any { it.remoteId == null })) return null
-            val files = resources.filterNot(::isFileShared)
             sql.delete("memos", "identifier = ?", arrayOf(memo.identifier))
             wrote = true
-            return files
+            return resources
         }
 
         /** Same as [MemoDatabase.insertResource]. */
