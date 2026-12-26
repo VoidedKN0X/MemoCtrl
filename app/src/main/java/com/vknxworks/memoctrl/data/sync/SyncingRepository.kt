@@ -715,7 +715,8 @@ class SyncingRepository(
             return true
         }
 
-        val uploaded = ensureUploadedResources(local)
+        // A memo made anew names its files itself: the one they were sent for before isn't there any more, and the server refuses that.
+        val uploaded = ensureUploadedResources(local, if (forceCreate) null else local.remoteId)
         if (uploaded.failed > 0) {
             if (pendingDetailedError == null) pendingDetailedError = str(R.string.error_attachments_failed)
             return false
@@ -934,11 +935,11 @@ class SyncingRepository(
 
     private data class Uploaded(val remoteIds: List<String>, val failed: Int)
 
-    private suspend fun ensureUploadedResources(memo: MemoEntity): Uploaded {
+    private suspend fun ensureUploadedResources(memo: MemoEntity, forMemo: String?): Uploaded {
         val ids = ArrayList<String>()
         var failed = 0
         for (r in db.getMemoResources(memo.identifier, accountKey)) {
-            val rid = ensureUploadedResource(r, memo.remoteId)?.remoteId
+            val rid = ensureUploadedResource(r, forMemo)?.remoteId
             if (rid != null) ids += rid
             else if (r.remoteId == null) failed++
         }
