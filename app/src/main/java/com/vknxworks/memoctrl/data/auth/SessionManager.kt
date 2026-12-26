@@ -256,10 +256,7 @@ class SessionManager(
     }
 
     /** The token of [acc], or null while it's sealed by the app lock and the app is locked. */
-    private suspend fun tokenOf(acc: Account): String? = withContext(Dispatchers.Default) {
-        val plain = KeystoreCrypto.decrypt(acc.tokenEnc) ?: return@withContext null
-        if (LockVault.isSealed(plain)) vault.open(plain) else plain
-    }
+    private suspend fun tokenOf(acc: Account): String? = withContext(Dispatchers.Default) { unsealed(KeystoreCrypto.decrypt(acc.tokenEnc), vault::open) }
 
     /** Encrypts a token for saving: with the Keystore, and also with the app lock's key when it's on. */
     private suspend fun storeToken(token: String): String = withContext(Dispatchers.Default) {
@@ -337,8 +334,8 @@ class SessionManager(
      */
     suspend fun unsealTokens() = mutex.withLock {
         val list = _accounts.value.map { acc ->
-            withContext(Dispatchers.Default) { KeystoreCrypto.decryptUnlessBusy(acc.tokenEnc) }
-            val token = tokenOf(acc) ?: return@map acc
+            // Read once: a second reading that fails would leave this one sealed without a word.
+            val token = withContext(Dispatchers.Default) { unsealed(KeystoreCrypto.decryptUnlessBusy(acc.tokenEnc), vault::open) } ?: return@map acc
             acc.copy(tokenEnc = withContext(Dispatchers.Default) { KeystoreCrypto.encrypt(token) })
         }
         persist(list, context.appPrefs.data.first()[activeKey])
