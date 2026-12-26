@@ -641,4 +641,14 @@
     <string name="not_signed_out_title">Niet afgemeld</string>
     <string name="not_signed_out">Dat kon niet bewaard worden op deze telefoon, dus er is niets veranderd. Is de opslag vol?</string>
     <string name="lock_erase_failed">De vergrendeling staat nog aan: niet alles is gewist. Probeer opnieuw.</string>
+    <string name="settings_file_change">%1$s: %2$s → %3$s</string>
+    <string name="memos_version">Memos %1$s</string>
+    <string name="signin_address_hint">memos.example.com</string>
+    <string name="format_h1">H1</string>
+    <string name="format_h2">H2</string>
+    <string name="format_h3">H3</string>
+    <string name="editor_visibility_option">%1$s · %2$s</string>
+    <string name="markdown_image_link">%1$s · %2$s</string>
+    <string name="viewer_position">%1$d / %2$d</string>
+    <string name="tag_rename_confirm_title">#%1$s → #%2$s</string>
 </resources>
