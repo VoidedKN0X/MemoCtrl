@@ -548,6 +548,13 @@
     <string name="zip_not_valid">Diese Datei enthält keine Memos. Wähle einen Memos-Export oder eine ZIP-Datei mit Markdown- oder Textdateien.</string>
     <string name="zip_export_failed">Der Export wurde nicht abgeschlossen: %1$s</string>
     <string name="zip_export_cancelled">Der Export wurde gestoppt. Die unfertige ZIP-Datei wurde gelöscht.</string>
+    <string name="zip_export_cancelled_kept">Der Export wurde gestoppt. Die gewählte Datei ist unverändert.</string>
+    <string name="zip_export_kept">Die gewählte Datei ist unverändert.</string>
+    <string name="zip_export_no_room">Zu wenig Platz, um diese Datei sicher zu ersetzen; sie ist unverändert. Wähle einen neuen Namen.</string>
+    <plurals name="zip_export_holes">
+        <item quantity="one">%1$d angehängte Datei konnte nicht von deinem Server geholt werden, deshalb wurde die gewählte Datei nicht ersetzt. Wähle einen neuen Namen, um zu speichern, was da ist.</item>
+        <item quantity="other">%1$d angehängte Dateien konnten nicht von deinem Server geholt werden, deshalb wurde die gewählte Datei nicht ersetzt. Wähle einen neuen Namen, um zu speichern, was da ist.</item>
+    </plurals>
     <string name="zip_export_partial_left">Die ZIP-Datei, die gerade geschrieben wurde, ist unvollständig und konnte nicht gelöscht werden. Lösch sie selbst; sie ist kein brauchbarer Export.</string>
     <string name="zip_import_cancelled">Der Import wurde nach %1$d von %2$d Memos gestoppt. Die bereits importierten Memos bleiben erhalten.</string>
     <string name="zip_import_failed">Der Import wurde nicht abgeschlossen: %1$s</string>

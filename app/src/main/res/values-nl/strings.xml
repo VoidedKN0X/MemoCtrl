@@ -531,6 +531,13 @@
     <string name="zip_not_valid">Er zitten geen memo\'s in dat bestand. Kies een Memos-export, of een zipbestand met Markdown- of tekstbestanden.</string>
     <string name="zip_export_failed">De export is niet afgerond: %1$s</string>
     <string name="zip_export_cancelled">De export is gestopt. Het onafgewerkte ZIP-bestand is verwijderd.</string>
+    <string name="zip_export_cancelled_kept">De export is gestopt. Het gekozen bestand is ongewijzigd.</string>
+    <string name="zip_export_kept">Het gekozen bestand is ongewijzigd.</string>
+    <string name="zip_export_no_room">Te weinig ruimte om dat bestand veilig te vervangen, dus het is ongewijzigd. Kies een nieuwe naam.</string>
+    <plurals name="zip_export_holes">
+        <item quantity="one">%1$d bijgevoegd bestand kon niet van je server worden opgehaald, dus het gekozen bestand is niet vervangen. Kies een nieuwe naam om te bewaren wat er wel is.</item>
+        <item quantity="other">%1$d bijgevoegde bestanden konden niet van je server worden opgehaald, dus het gekozen bestand is niet vervangen. Kies een nieuwe naam om te bewaren wat er wel is.</item>
+    </plurals>
     <string name="zip_export_partial_left">Het ZIP-bestand dat geschreven werd, is onvolledig en kon niet verwijderd worden. Verwijder het zelf; het is geen bruikbare export.</string>
     <string name="zip_import_cancelled">De import is gestopt na %1$d van %2$d memo\'s. De memo\'s die al geïmporteerd zijn, blijven.</string>
     <string name="zip_import_failed">De import is niet afgerond: %1$s</string>

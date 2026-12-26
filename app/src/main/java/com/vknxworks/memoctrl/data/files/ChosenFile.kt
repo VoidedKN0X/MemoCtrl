@@ -4,6 +4,8 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import java.io.IOException
+import java.io.OutputStream
 
 /**
  * The file chosen in Android's file page for something that wasn't written in the end. That page makes a new, empty file,
@@ -23,4 +25,16 @@ internal object ChosenFile {
             val first = resolver.openInputStream(uri)?.use { it.read() }
             if (mayDelete(size, first)) DocumentsContract.deleteDocument(resolver, uri) else (size ?: 0L) > 0L
         }.getOrDefault(false)
+}
+
+/** The file at [uri], for [Saving]. */
+internal class PickedUri(private val resolver: ContentResolver, private val uri: Uri) : Picked {
+    override fun size(): Long? = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull()
+
+    override fun isEmpty(): Boolean = runCatching { ChosenFile.mayDelete(size(), resolver.openInputStream(uri)?.use { it.read() }) }.getOrDefault(false)
+    override fun open(): OutputStream = resolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
+    override fun delete(): Boolean = DocumentsContract.deleteDocument(resolver, uri)
+    override fun deleteIfEmpty(): Boolean = ChosenFile.deleteIfEmpty(resolver, uri)
 }

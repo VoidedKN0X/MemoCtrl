@@ -2,17 +2,18 @@ package com.vknxworks.memoctrl.ui.settings
 
 import android.content.Context
 import android.net.Uri
-import android.provider.DocumentsContract
-import com.vknxworks.memoctrl.data.files.ChosenFile
 import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.data.files.MemoZip
+import com.vknxworks.memoctrl.data.files.NoRoomException
+import com.vknxworks.memoctrl.data.files.PickedUri
+import com.vknxworks.memoctrl.data.files.Saving
+import com.vknxworks.memoctrl.data.files.Waiting
 import com.vknxworks.memoctrl.data.sync.SyncingRepository
 import com.vknxworks.memoctrl.ui.components.friendlyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,58 +85,67 @@ class MemoZipTasks(context: Context, private val scope: CoroutineScope) {
 
     /**
      * Writes every memo of [repo] to [uri]. If it fails or is cancelled, the half-written file is deleted
-     * (or, if that isn't possible, the message says it's incomplete).
+     * (or, if that isn't possible, the message says it's incomplete). A file that already held something is only
+     * replaced when the new ZIP is finished and nothing is missing from it.
      */
     fun export(uri: Uri, repo: SyncingRepository, http: OkHttpClient?, server: String?, username: String, displayName: String) {
         start(export = true) {
-            // From here on what was in the file is gone.
-            var begun = false
+            val dir = app.cacheDir
+            val saving = Saving<MemoZip.ExportResult>(PickedUri(app.contentResolver, uri), { dir.usableSpace }, { Waiting(dir) })
+            fun exported(result: MemoZip.ExportResult) = buildString {
+                append(app.resources.getQuantityString(R.plurals.zip_exported, result.memos, result.memos, result.attachments))
+                if (result.missingAttachments > 0) {
+                    append("\n\n")
+                    append(app.resources.getQuantityString(R.plurals.zip_export_missing, result.missingAttachments, result.missingAttachments))
+                }
+            }
             try {
-                val result = withContext(Dispatchers.IO) {
-                    val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.error_write_file))
-                    begun = true
-                    out.use {
-                        MemoZip.export(
-                            context = app,
-                            repo = repo,
-                            http = http,
-                            server = server,
-                            username = username,
-                            displayName = displayName,
-                            out = it,
-                            onProgress = onProgress(export = true),
-                        )
+                val result = saving.run(
+                    // An older file may be complete; one with holes doesn't take its place.
+                    check = { if (it.missingAttachments > 0) throw HolesException(it.missingAttachments) },
+                ) { open ->
+                    withContext(Dispatchers.IO) {
+                        open(-1).use {
+                            MemoZip.export(
+                                context = app,
+                                repo = repo,
+                                http = http,
+                                server = server,
+                                username = username,
+                                displayName = displayName,
+                                out = it,
+                                onProgress = onProgress(export = true),
+                            )
+                        }
                     }
                 }
-                _message.value = buildString {
-                    append(app.resources.getQuantityString(R.plurals.zip_exported, result.memos, result.memos, result.attachments))
-                    if (result.missingAttachments > 0) {
-                        append("\n\n")
-                        append(app.resources.getQuantityString(R.plurals.zip_export_missing, result.missingAttachments, result.missingAttachments))
-                    }
-                }
+                _message.value = exported(result)
             } catch (e: CancellationException) {
-                val removed = removePartial(uri, begun)
-                _message.value = app.getString(if (removed) R.string.zip_export_cancelled else R.string.zip_export_partial_left)
+                val result = saving.result
+                _message.value = when {
+                    // Too late to stop: the file was already being replaced, and is whole.
+                    result != null -> exported(result)
+                    saving.untouched -> app.getString(R.string.zip_export_cancelled_kept)
+                    saving.leftover -> app.getString(R.string.zip_export_partial_left)
+                    else -> app.getString(R.string.zip_export_cancelled)
+                }
                 throw e
+            } catch (e: HolesException) {
+                _message.value = app.resources.getQuantityString(R.plurals.zip_export_holes, e.missing, e.missing)
+            } catch (e: NoRoomException) {
+                _message.value = app.getString(R.string.zip_export_no_room)
             } catch (e: Throwable) {
-                val removed = removePartial(uri, begun)
                 _message.value = buildString {
                     append(app.getString(R.string.zip_export_failed, e.friendlyMessage()))
-                    if (!removed) append("\n\n").append(app.getString(R.string.zip_export_partial_left))
+                    if (saving.untouched) append("\n\n").append(app.getString(R.string.zip_export_kept))
+                    else if (saving.leftover) append("\n\n").append(app.getString(R.string.zip_export_partial_left))
                 }
             }
         }
     }
 
-    /**
-     * Deletes the unfinished ZIP at [uri]; true when nothing unfinished is left. When writing hadn't [begun], an existing
-     * file that was picked is still whole and stays. Runs even while the job is being cancelled.
-     */
-    private suspend fun removePartial(uri: Uri, begun: Boolean): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        if (!begun) ChosenFile.deleteIfEmpty(app.contentResolver, uri)
-        else runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }.getOrDefault(false)
-    }
+    /** The ZIP would replace an older one, but [missing] attachments couldn't be fetched. */
+    private class HolesException(val missing: Int) : Exception()
 
     /** Reads the ZIP at [uri] for [repo]'s account; the question then shows in Settings. */
     fun read(uri: Uri, repo: SyncingRepository) {

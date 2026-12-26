@@ -13,7 +13,7 @@ CHECKED_LINE
 - **What you're typing stays when its memo is deleted meanwhile,** on another device for example. MemoCtrl couldn't save it any more, and could close when you left the editor. Your text now becomes a new memo, and MemoCtrl says so. With autosave off, changes that the app lock kept aside become a new memo too.
 - A memo you deleted, or changed, while the list was too short: the deletion was forgotten and the memo came back, or the change was made as a second memo. Both now wait until the server has them.
 - **A photo that wasn't sent yet is no longer lost when a memo was changed in two places.** MemoCtrl keeps your version as a copy, but the photo's file was deleted with the other version. A file now stays as long as one of the two memos has it.
-- If you picked an existing ZIP file to replace, and MemoCtrl couldn't open it for writing, it deleted that file. It stays now.
+- **An export no longer costs you an earlier ZIP file.** If you picked an existing file to replace, it was emptied at once: Cancel, a full phone or another error then deleted it, and with the server away it was replaced by one without the photos and files that are only there. MemoCtrl now finishes the new ZIP file first. When attached files can't be fetched, or there isn't enough space, your earlier file stays and MemoCtrl says so.
 - Not solved yet: when you changed a memo with photos that was deleted on another device, the server can refuse your version because the photos went too. The memo then stays on your phone, waiting, with the error.
 
 ## v0.16.5 (2026-12-25)
