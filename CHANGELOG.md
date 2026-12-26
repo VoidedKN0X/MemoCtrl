@@ -4,6 +4,16 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.6 (2026-12-26)
+
+CHECKED_LINE
+
+### Fixed
+- **A list from the server that is empty or too short no longer clears memos from your phone.** A server that is just starting, or a proxy in between, can answer with nothing or with a part. MemoCtrl took every memo that wasn't in it for deleted, until the next sync. Now it asks for each missing memo by itself, and only removes the ones that Memos says are gone. When it can't ask, they stay and the sync says so.
+- **What you're typing stays when its memo is deleted meanwhile,** on another device for example. MemoCtrl couldn't save it any more, and could close when you left the editor. Your text now becomes a new memo, and MemoCtrl says so.
+- A memo you deleted, or changed, while the list was too short: the deletion was forgotten and the memo came back, or the change was made as a second memo. Both now wait until the server has them.
+- **A photo that wasn't sent yet is no longer lost when a memo was changed in two places.** MemoCtrl keeps your version as a copy, but the photo's file was deleted with the other version.
+
 ## v0.16.5 (2026-12-25)
 
 Checked before this release was published, on a Samsung Galaxy S9 with test builds shrunk like the released ones, made-up memos kept on the phone only, and without a crash. By tapping: importing a ZIP file in which one of three memos and one attached file were missing, where 0.16.4 only said "2 memos" and this version also says that 2 are skipped, and brought the two memos in; updating from 0.16.4 with the app lock on, where the memos stayed; turning the lock off and on again; and, with stand-ins for a PIN whose key the phone lost and for the fingerprint, the way back in with the fingerprint and a new PIN, with the memos still there. **Only read in the code:** that a settings file waits for your settings when Android closed MemoCtrl behind the file page. **Not tried:** a real fingerprint, and a server with this version.

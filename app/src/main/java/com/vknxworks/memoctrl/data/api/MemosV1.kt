@@ -437,6 +437,17 @@ class MemosV1(
     override suspend fun listMemos() = listAll(V1State.NORMAL)
     override suspend fun listArchivedMemos() = listAll(V1State.ARCHIVED)
 
+    override suspend fun findMemo(remoteId: String): RemoteMemo? {
+        val memo = try {
+            routed { http.fetchJson(request(api("memos").addPathSegment(idOf(remoteId)).build()).build(), V1Memo.serializer()) }
+        } catch (e: ApiException) {
+            if (e.notFound) return null
+            throw e
+        }
+        if (idOf(memo.name) != idOf(remoteId)) throw ApiException(str(R.string.error_not_memos))
+        return convert(memo)
+    }
+
     override suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> {
         val all = page(pageSize, pageToken, null, "visibility in [\"PUBLIC\", \"PROTECTED\"]")
         val p = all.copy(memos = all.memos.withoutComments())

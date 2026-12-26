@@ -197,6 +197,18 @@ class MemosV0(
     override suspend fun listMemos() = list(V0RowStatus.NORMAL)
     override suspend fun listArchivedMemos() = list(V0RowStatus.ARCHIVED)
 
+    override suspend fun findMemo(remoteId: String): RemoteMemo? {
+        val id = remoteId.toLongOrNull() ?: throw ApiException(str(R.string.error_unknown_memo))
+        val memo = try {
+            convert(http.fetchJson(request(base.path("api/v1/memo").addPathSegment(id.toString()).build()).build(), V0Memo.serializer()))
+        } catch (e: ApiException) {
+            if (e.notFound) return null
+            throw e
+        }
+        if (memo.remoteId != id.toString()) throw ApiException(str(R.string.error_not_memos))
+        return memo
+    }
+
     override suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> {
         val offset = pageToken?.toIntOrNull() ?: 0
         val url = base.path("api/v1/memo/all")

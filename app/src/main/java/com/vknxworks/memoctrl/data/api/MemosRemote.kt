@@ -34,6 +34,12 @@ interface MemosRemote {
     suspend fun listMemos(): List<RemoteMemo>
     suspend fun listArchivedMemos(): List<RemoteMemo>
 
+    /**
+     * One of the user's memos, asked for by itself. Null only when Memos itself says there is no such memo; anything
+     * else that isn't this memo (no answer, a web page, a proxy's own 404) is an error.
+     */
+    suspend fun findMemo(remoteId: String): RemoteMemo?
+
     /** Memos others shared with everyone on the server, newest first, a page at a time. */
     suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?>
 
@@ -161,6 +167,7 @@ class LocalRemote : MemosRemote {
     override suspend fun currentUser(): User = none()
     override suspend fun listMemos(): List<RemoteMemo> = emptyList()
     override suspend fun listArchivedMemos(): List<RemoteMemo> = emptyList()
+    override suspend fun findMemo(remoteId: String): RemoteMemo? = none()
     override suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> = none()
     override suspend fun createMemo(
         content: String,

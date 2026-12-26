@@ -329,6 +329,27 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             return written
         }
 
+        /** Another attachment has the same file on the phone, such as the one of a memo's copy after a conflict. */
+        fun isFileShared(resource: ResourceEntity): Boolean {
+            val file = resource.localUri ?: resource.uri
+            return sql.queryResources("identifier != ? AND (local_uri = ? OR uri = ?)", arrayOf(resource.identifier, file, file)).isNotEmpty()
+        }
+
+        /**
+         * Deletes [memo], when nothing about it changed since it was read and nothing of it still has to be sent.
+         * Returns its attachments, whose files can go now, or null when it stays.
+         */
+        fun deleteMemoIfUnchanged(memo: MemoEntity): List<ResourceEntity>? {
+            val now = getMemoById(memo.identifier, memo.accountKey) ?: return emptyList()
+            if (now.lastModified != memo.lastModified || now.remoteId != memo.remoteId || now.isDeleted != memo.isDeleted) return null
+            val resources = getMemoResources(memo.identifier, memo.accountKey)
+            if (!now.isDeleted && (now.needsSync || resources.any { it.remoteId == null })) return null
+            val files = resources.filterNot(::isFileShared)
+            sql.delete("memos", "identifier = ?", arrayOf(memo.identifier))
+            wrote = true
+            return files
+        }
+
         /** Same as [MemoDatabase.insertResource]. */
         fun insertResource(resource: ResourceEntity) {
             sql.upsertResource(resource)

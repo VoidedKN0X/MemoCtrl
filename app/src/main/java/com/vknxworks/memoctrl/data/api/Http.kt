@@ -12,6 +12,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -43,7 +44,13 @@ val ApiJson = Json {
 }
 
 /** A real answer from the server that isn't a success: a wrong token, a missing memo, a rejected change. */
-class ApiException(message: String, val status: Int = 0, val generic: Boolean = false) : IOException(message) {
+class ApiException(
+    message: String,
+    val status: Int = 0,
+    val generic: Boolean = false,
+    /** Memos itself says that what was asked for isn't there. Not just any 404: a proxy in between has its own. */
+    val notFound: Boolean = false,
+) : IOException(message) {
     val isUnauthorized: Boolean get() = status == 401 || status == 403
 }
 
@@ -63,7 +70,17 @@ class AccessTokenInvalidException :
 class LoginLostException : IOException(str(R.string.login_lost_body))
 
 @Serializable
-private data class ErrorBody(val message: String? = null, val error: String? = null)
+private data class ErrorBody(val message: String? = null, val error: String? = null, val code: JsonElement? = null) {
+    /** Memos 0.22 and newer give the reason as a code (5 is "not found"), Memos 0.21 only as a sentence. A proxy's or an unknown address's "Not Found" has neither. */
+    val saysNotFound: Boolean
+        get() = when (val c = (code as? JsonPrimitive)?.content) {
+            null -> NOT_FOUND_021.containsMatchIn(message.orEmpty())
+            // An address that Memos doesn't know has the code too, with "Not Found" and no word about what.
+            else -> (c == "5" || c == "not_found") && !message?.trim().equals("Not Found", ignoreCase = true)
+        }
+}
+
+private val NOT_FOUND_021 = Regex("^(memo|resource) not found", RegexOption.IGNORE_CASE)
 
 private const val MAX_REDIRECTS = 5
 
@@ -132,10 +149,9 @@ suspend fun OkHttpClient.fetchWithHeaders(request: Request, redirects: Int = 0):
             throw if (once != null) NoAnswerException(e) else e
         }
         if (!response.isSuccessful) {
-            val message = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull()
-                ?.let { it.message ?: it.error }
-                ?.takeIf { it.isNotBlank() }
-            if (message != null) throw ApiException(message, response.code)
+            val body = runCatching { ApiJson.decodeFromString(ErrorBody.serializer(), text) }.getOrNull()
+            val message = body?.let { it.message ?: it.error }?.takeIf { it.isNotBlank() }
+            if (message != null) throw ApiException(message, response.code, notFound = response.code == 404 && body.saysNotFound)
             throw ApiException(
                 str(R.string.error_server_answered, response.code, response.message.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()),
                 response.code,

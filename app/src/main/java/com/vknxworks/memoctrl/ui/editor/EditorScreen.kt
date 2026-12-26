@@ -103,6 +103,7 @@ import com.vknxworks.memoctrl.data.model.MemoLocationChange
 import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.ResourceEntity
 import com.vknxworks.memoctrl.data.settings.Draft
+import com.vknxworks.memoctrl.data.sync.MemoGoneException
 import com.vknxworks.memoctrl.data.sync.SyncingRepository
 import com.vknxworks.memoctrl.ui.components.AttachmentChips
 import com.vknxworks.memoctrl.ui.components.ChoiceSheet
@@ -143,6 +144,25 @@ class EditorModel : ViewModel() {
     var baseline: MemoEntity? = null
     var cameraUri: Uri? = null
 
+    /** The memo was deleted while it was being edited, and what was typed became a new one: to be said once. */
+    var savedAsNew by mutableStateOf(false)
+
+    /** Saves to the memo [id]. When that one is gone meanwhile, what was typed is kept as a new memo. */
+    suspend fun saveTo(
+        repo: SyncingRepository, id: String, content: String, changed: List<ResourceEntity>?, visibility: MemoVisibility, location: MemoLocation?, deferPush: Boolean = false,
+    ): MemoEntity = try {
+        repo.updateMemo(id, content, changed, visibility, deferPush = deferPush, location = MemoLocationChange(location))
+    } catch (e: MemoGoneException) {
+        val left = repo.stillHere(resources.toList())
+        repo.createMemo(content, visibility, left, deferPush = deferPush, location = location).also { new ->
+            autosaveId = new.identifier
+            baseline = null
+            resources.clear()
+            resources.addAll(left.map { it.copy(memoId = new.identifier) })
+            savedAsNew = true
+        }
+    }
+
     /** Saves the text as a memo row right away (autosave). Creates the row the first time. */
     suspend fun autosave(repo: SyncingRepository, content: String, visibility: MemoVisibility, location: MemoLocation?): MemoEntity =
         autosaveMutex.withLock {
@@ -151,7 +171,7 @@ class EditorModel : ViewModel() {
                 if (id == null) {
                     repo.createMemo(content, visibility, resources.toList(), deferPush = true, location = location).also { autosaveId = it.identifier }
                 } else {
-                    repo.updateMemo(id, content, null, visibility, deferPush = true, location = MemoLocationChange(location))
+                    saveTo(repo, id, content, null, visibility, location, deferPush = true)
                 }
             }
         }
@@ -228,6 +248,14 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
+    /** Says once that the memo was deleted and the text is in a new one. */
+    fun sayIfNew() {
+        if (!model.savedAsNew) return
+        model.savedAsNew = false
+        Toast.makeText(context, R.string.editor_saved_as_new, Toast.LENGTH_LONG).show()
+    }
+    LaunchedEffect(model.savedAsNew) { sayIfNew() }
+
     /** Where unsaved changes to an existing memo are kept when the app lock closes the editor. */
     val editDraftKey = memoId?.let { com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(accountKey, it) }
 
@@ -262,18 +290,14 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                         model.flushAutosave(repo, text.text, visibility, location)
                         if (usesDraft) c.settings.clearDraft(accountKey)
                     }
-                    model.baseline != null -> repo.updateMemo(
-                        model.baseline!!.identifier,
-                        content = text.text,
-                        resources = model.resources.toList(),
-                        visibility = visibility,
-                        location = MemoLocationChange(location),
-                    )
+                    model.baseline != null ->
+                        withContext(NonCancellable) { model.saveTo(repo, model.baseline!!.identifier, text.text, model.resources.toList(), visibility, location) }
                     else -> {
                         repo.createMemo(text.text, visibility, model.resources.toList(), location = location)
                         if (usesDraft) c.settings.clearDraft(accountKey)
                     }
                 }
+                sayIfNew()
                 close()
             } catch (e: CancellationException) {
                 throw e
@@ -288,13 +312,22 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     fun exit() {
         if (autosave) {
             scope.launch {
-                val row = model.autosaveId
-                // Only a row this editor created may be thrown away, never the memo being edited.
-                val ownsRow = row == null || row != memoId
-                if (ownsRow && text.text.isEmpty() && model.resources.isEmpty()) model.discardEmptyAutosave(repo)
-                else if (!untouchedExisting()) model.flushAutosave(repo, text.text, visibility, location)
-                if (usesDraft) c.settings.clearDraft(accountKey)
-                close()
+                try {
+                    val row = model.autosaveId
+                    // Only a row this editor created may be thrown away, never the memo being edited.
+                    val ownsRow = row == null || row != memoId
+                    if (ownsRow && text.text.isEmpty() && model.resources.isEmpty()) model.discardEmptyAutosave(repo)
+                    else if (!untouchedExisting()) model.flushAutosave(repo, text.text, visibility, location)
+                    if (usesDraft) c.settings.clearDraft(accountKey)
+                    sayIfNew()
+                    close()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    // Not saved: the text stays open, with the choice to try again or leave without it.
+                    toast(e.friendlyMessage())
+                    showExitDialog = true
+                }
             }
             return
         }
@@ -402,7 +435,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         if (!model.loaded || !restored) {
             model.loaded = true
             model.autosaveId = memoId
-            if (memoId == null) autosaveRow?.let { repo.getMemo(it) }?.takeIf { !it.isDeleted }?.let { own ->
+            autosaveRow?.let { repo.getMemo(it) }?.takeIf { !it.isDeleted }?.let { own ->
                 model.autosaveId = own.identifier
                 model.resources.addAll(own.resources)
             }
@@ -458,7 +491,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         if (untouchedExisting()) return@LaunchedEffect
         dirty = true
         runCatching { model.autosave(repo, text.text, visibility, location) }
-        if (memoId == null) autosaveRow = model.autosaveId
+        if (model.autosaveId != memoId) autosaveRow = model.autosaveId
     }
 
     // Leaving the app mid-edit: push autosaved changes now, or keep the draft.

@@ -393,6 +393,8 @@
     <string name="error_no_token">The server didn\'t make an access token.</string>
     <string name="error_unknown_memo">Unknown memo</string>
     <string name="error_nothing_to_change">Nothing to change</string>
+    <string name="error_list_incomplete">The server\'s list was incomplete. Memos it left out stay on this phone.</string>
+    <string name="editor_saved_as_new">The memo was deleted. Your text is now a new memo.</string>
     <string name="error_memo_gone">This memo no longer exists</string>
     <string name="error_sync_failed">Sync failed</string>
     <string name="error_some_memos">Some memos couldn\'t be synced</string>
