@@ -3,6 +3,7 @@ package com.vknxworks.memoctrl.ui.settings
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.vknxworks.memoctrl.data.files.ChosenFile
 import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.data.files.MemoZip
 import com.vknxworks.memoctrl.data.sync.SyncingRepository
@@ -87,9 +88,12 @@ class MemoZipTasks(context: Context, private val scope: CoroutineScope) {
      */
     fun export(uri: Uri, repo: SyncingRepository, http: OkHttpClient?, server: String?, username: String, displayName: String) {
         start(export = true) {
+            // From here on what was in the file is gone.
+            var begun = false
             try {
                 val result = withContext(Dispatchers.IO) {
                     val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException(app.getString(R.string.error_write_file))
+                    begun = true
                     out.use {
                         MemoZip.export(
                             context = app,
@@ -111,11 +115,11 @@ class MemoZipTasks(context: Context, private val scope: CoroutineScope) {
                     }
                 }
             } catch (e: CancellationException) {
-                val removed = removePartial(uri)
+                val removed = removePartial(uri, begun)
                 _message.value = app.getString(if (removed) R.string.zip_export_cancelled else R.string.zip_export_partial_left)
                 throw e
             } catch (e: Throwable) {
-                val removed = removePartial(uri)
+                val removed = removePartial(uri, begun)
                 _message.value = buildString {
                     append(app.getString(R.string.zip_export_failed, e.friendlyMessage()))
                     if (!removed) append("\n\n").append(app.getString(R.string.zip_export_partial_left))
@@ -124,9 +128,13 @@ class MemoZipTasks(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** Deletes the unfinished ZIP at [uri]; true when it's gone. Runs even while the job is being cancelled. */
-    private suspend fun removePartial(uri: Uri): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }.getOrDefault(false)
+    /**
+     * Deletes the unfinished ZIP at [uri]; true when nothing unfinished is left. When writing hadn't [begun], an existing
+     * file that was picked is still whole and stays. Runs even while the job is being cancelled.
+     */
+    private suspend fun removePartial(uri: Uri, begun: Boolean): Boolean = withContext(NonCancellable + Dispatchers.IO) {
+        if (!begun) ChosenFile.deleteIfEmpty(app.contentResolver, uri)
+        else runCatching { DocumentsContract.deleteDocument(app.contentResolver, uri) }.getOrDefault(false)
     }
 
     /** Reads the ZIP at [uri] for [repo]'s account; the question then shows in Settings. */
