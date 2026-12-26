@@ -999,9 +999,10 @@ private fun PadKey(
     Box(
         modifier
             .height(LocalKeyHeight.current)
-            .clip(shape)
-            .background(container)
+            .background(container, shape)
             .border(1.dp, border, shape)
+            // After the background: drawn inside the clip, it was gone once a pressed key had been disabled and enabled again.
+            .clip(shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f),
         contentAlignment = Alignment.Center,
