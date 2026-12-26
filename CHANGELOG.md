@@ -4,6 +4,18 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.8 (2026-12-26)
+
+CHECKED_LINE
+
+### Fixed
+- **A change no longer fails because the server closed an idle connection.** Many servers close a connection after a few seconds without a request. The next change was then sent on it and never arrived, and stayed waiting with an error until the next try, because a change must never be sent twice. Every change now gets a new connection, and still goes out once.
+- **A memo with photos that was deleted on another device while you changed it here is sent again.** The server deletes the photos with the memo and then refused your version, because it named them, so it stayed on your phone with an error. Photos with a copy on this phone are now sent again too. One without a copy is gone with the deleted memo.
+- When the answer to a new memo got lost and only who can see it was changed on another device, your next change to it no longer leaves a second memo with the same text.
+
+### Changed
+- When a second memo with the text from another device is made while your change is sent, MemoCtrl now says so in the list.
+
 ## v0.16.7 (2026-12-26)
 
 Checked before this release was published, on a Samsung Galaxy S9 with a made-up Memos server on a computer, in test copies shrunk like the released one that could reach nothing else, and without a crash. **By tapping and typing:** updating from 0.16.6 with the app lock on and a change still waiting kept the PIN and the memos, and the change was sent afterwards as one memo; the lock was turned off and on again with a restart after each. A memo whose text was changed on another device before it was saved here: your text stayed in it and the other one became a second memo, with autosave on and off, after a tick in a task list, and with a change that the app lock had kept aside. When a sync brought the other text in while the memo was open for editing, MemoCtrl also said so. A memo made private elsewhere stayed private after a small change here. The server saving without answering while typing went on, with a restart in between: one memo with all the text. Typing for a minute with autosave: no second memo. **With test commands:** after a change without a connection and a restart, a photo taken out here stayed out, a photo added elsewhere stayed in, a memo changed in two places kept its photos, one of them not sent yet, and a memo that was only pinned elsewhere got no second one. A memo deleted here came back with the text from the other device. The other device was played by commands to the server. **Not tried:** a real Memos server, older kinds of Memos servers (0.x) and the fingerprint.

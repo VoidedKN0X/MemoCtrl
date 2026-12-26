@@ -120,7 +120,8 @@ suspend fun OkHttpClient.fetchWithHeaders(request: Request, redirects: Int = 0):
     // A change is sent once (see Once); only reads are asked again by OkHttp when a connection turns out to be dead.
     val once = if (request.method == "GET" || request.method == "HEAD") null else request.body?.let { Once(it) } ?: Once()
     val answer = try {
-        newCall(if (once == null) request else request.newBuilder().method(request.method, once).build()).await()
+        // The server may have ended a kept connection meanwhile, and what goes out once isn't tried again.
+        if (once == null) newCall(request).await() else forChanges().newCall(request.newBuilder().method(request.method, once).build()).await()
     } catch (e: IOException) {
         throw if (once?.sent == true) NoAnswerException(e) else e
     }

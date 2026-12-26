@@ -35,6 +35,13 @@ class SeenTest {
         assertFalse(Seen.losesText(there(""), "here", null))
     }
 
+    @Test fun `a new memo whose answer got lost doesn't come back as a second one`() {
+        // Sent as new, taken without an answer; then only who can see it was changed there, and its text here.
+        val noted = OnServer().sending("milk")
+        assertFalse(Seen.losesText(there("milk"), "milk and bread", noted))
+        assertTrue(Seen.losesText(there("milk, two"), "milk and bread", noted))
+    }
+
     @Test fun `the mark says nothing about the text`() {
         assertEquals(64, Seen.mark("a").length)
         assertFalse(Seen.mark("secret").contains("secret"))

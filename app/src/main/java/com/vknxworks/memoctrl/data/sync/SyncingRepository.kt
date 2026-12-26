@@ -33,6 +33,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +42,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -83,6 +85,10 @@ class SyncingRepository(
     private var pendingDetailedError: String? = null
     private val _syncStatus = MutableStateFlow(SyncStatus())
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
+
+    private val _secondMemos = Channel<Unit>(Channel.CONFLATED)
+    /** The text of another device became a second memo while a change was sent: to be said once, when the list is shown. */
+    val secondMemos: Flow<Unit> = _secondMemos.receiveAsFlow()
 
     val user: User get() = currentUser
 
@@ -548,7 +554,8 @@ class SyncingRepository(
                 if (!mergeWithServer(onServer, mapOf(remoteMemoId(onServer) to memo))) recordFailure()
             }
             override suspend fun sendAsNew(memo: MemoEntity) {
-                if (!pushLocalMemo(memo.identifier, forceCreate = true)) recordFailure()
+                // Its files usually went with it on the server.
+                if (!sendGoneFilesAgain(memo.identifier) || !pushLocalMemo(memo.identifier, forceCreate = true)) recordFailure()
             }
         })
         if (left != null) throw ApiException(str(R.string.error_list_incomplete))
@@ -723,19 +730,29 @@ class SyncingRepository(
             var result: RemoteMemo? = null
             // Written down first: the answer can get lost although the server has it.
             val sent = change { (getOnServer(identifier) ?: OnServer()).sending(local.content).also { putOnServer(identifier, it) } }
+            var refused = false
             val ok = tryRemote {
-                result = remote.updateMemo(
-                    remoteId = local.remoteId,
-                    content = local.content,
-                    resourceRemoteIds = resourceIds,
-                    visibility = local.visibility,
-                    pinned = local.pinned,
-                    archived = local.archived,
-                    location = if (remote.supportsLocation) MemoLocationChange(local.location) else null,
-                )
+                try {
+                    result = remote.updateMemo(
+                        remoteId = local.remoteId,
+                        content = local.content,
+                        resourceRemoteIds = resourceIds,
+                        visibility = local.visibility,
+                        pinned = local.pinned,
+                        archived = local.archived,
+                        location = if (remote.supportsLocation) MemoLocationChange(local.location) else null,
+                    )
+                } catch (e: ApiException) {
+                    refused = true
+                    throw e
+                }
             }
             val updated = result
-            if (!ok || updated == null) return false
+            if (!ok || updated == null) {
+                // It may be about a file that isn't there any more; the next try goes without it, or with a new one.
+                if (refused) sendGoneFilesAgain(identifier)
+                return false
+            }
             change { if (getMemoById(identifier, accountKey) != null) putOnServer(identifier, (getOnServer(identifier) ?: sent).answered(updated.content, sent)) }
             reconcileServerCreatedMemo(local, updated.copy(archived = local.archived))
             return true
@@ -752,6 +769,7 @@ class SyncingRepository(
         )
         // Written down first: the app can be closed while it waits for the answer.
         db.putPendingCreate(sending)
+        change { if (getMemoById(identifier, accountKey) != null) putOnServer(identifier, (getOnServer(identifier) ?: OnServer()).sending(local.content)) }
         val ok = tryRemote {
             try {
                 created = remote.createMemo(
@@ -852,6 +870,7 @@ class SyncingRepository(
                 true
             }
             if (!written) return@repeat
+            if (second != null) _secondMemos.trySend(Unit)
             val first = pushLocalMemo(local.identifier)
             return (second == null || pushLocalMemo(second.identifier, forceCreate = true)) && first
         }
@@ -892,6 +911,23 @@ class SyncingRepository(
             if (written) return
         }
         if (!keepLocal) applyRemoteMemo(remoteMemo, pushed.identifier, keepPendingResources = true)
+    }
+
+    /**
+     * Files of a memo that the server doesn't have any more, because it was deleted on another device: a memo that names one
+     * is refused. One with a copy on this phone is sent again as a new file; without a copy there is nothing left of it.
+     * False when the server couldn't be asked.
+     */
+    private suspend fun sendGoneFilesAgain(identifier: String): Boolean {
+        for (r in db.getMemoResources(identifier, accountKey)) {
+            val remoteId = r.remoteId ?: continue
+            var there: Boolean? = null
+            if (!tryRemote { there = remote.hasResource(remoteId) }) return false
+            if (there != false) continue
+            val copy = existingLocalFile(r)?.toUri()?.toString()
+            change { if (copy != null) insertResource(r.copy(remoteId = null, uri = copy, localUri = copy)) else deleteResource(r) }
+        }
+        return true
     }
 
     private data class Uploaded(val remoteIds: List<String>, val failed: Int)

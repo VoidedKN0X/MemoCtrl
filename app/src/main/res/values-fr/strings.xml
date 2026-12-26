@@ -366,6 +366,7 @@
     <string name="error_nothing_to_change">Rien à modifier</string>
     <string name="error_list_incomplete">La liste du serveur était incomplète. Les mémos absents restent sur ce téléphone.</string>
     <string name="editor_other_kept">Modifié aussi sur un autre appareil. Ce texte est un second mémo.</string>
+    <string name="second_memo_made">Le texte de l\'autre appareil est maintenant un second mémo.</string>
     <string name="editor_saved_as_new">Le mémo a été supprimé. Votre texte est maintenant un nouveau mémo.</string>
     <string name="error_memo_gone">Ce mémo n\'existe plus</string>
     <string name="error_sync_failed">Échec de la synchronisation</string>

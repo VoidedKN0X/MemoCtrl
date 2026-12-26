@@ -24,6 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.LaunchedEffect
+import android.widget.Toast
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vknxworks.memoctrl.AppContainer
@@ -148,6 +153,13 @@ fun SyncButton(sync: ManualSync) {
     // Nothing to sync without a server.
     if (repo.isLocal) return
     val status by repo.syncStatus.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(repo, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            repo.secondMemos.collect { Toast.makeText(context, R.string.second_memo_made, Toast.LENGTH_LONG).show() }
+        }
+    }
     IconButton(onClick = { sync.start() }, enabled = !status.syncing && !sync.running) {
         when {
             status.syncing || sync.running -> Box(contentAlignment = Alignment.Center) {

@@ -46,6 +46,9 @@ interface MemosRemote {
     /** The attachment with exactly the id it was sent with; null when there is none, or when the server gives its own ids. */
     suspend fun findResource(id: String): RemoteResource? = null
 
+    /** Whether the attachment is still there. False only when Memos itself says that it isn't, null when that can't be told. */
+    suspend fun hasResource(remoteId: String): Boolean? = null
+
     /** [id] is made by the app and sent along, see [com.vknxworks.memoctrl.data.sync.PendingCreate]. Memos before 0.25.3 gives the memo its own. */
     suspend fun createMemo(
         content: String,

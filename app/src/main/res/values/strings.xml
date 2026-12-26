@@ -395,6 +395,7 @@
     <string name="error_nothing_to_change">Nothing to change</string>
     <string name="error_list_incomplete">The server\'s list was incomplete. Memos it left out stay on this phone.</string>
     <string name="editor_other_kept">Changed on another device too. That text is now a second memo.</string>
+    <string name="second_memo_made">The text from the other device is now a second memo.</string>
     <string name="editor_saved_as_new">The memo was deleted. Your text is now a new memo.</string>
     <string name="error_memo_gone">This memo no longer exists</string>
     <string name="error_sync_failed">Sync failed</string>

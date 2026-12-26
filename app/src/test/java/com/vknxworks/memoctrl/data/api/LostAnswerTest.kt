@@ -25,6 +25,9 @@ class LostAnswerTest {
     /** What every change is answered with, "200 OK". */
     @Volatile private var answer: String? = null
 
+    /** What every question is answered with. */
+    @Volatile private var told = "200 OK" to """{"memos":[]}"""
+
     @After fun close() = s.close()
 
     private fun line(i: InputStream): String = buildString { while (true) { val c = i.read(); if (c < 0 || c == '\n'.code) break; if (c != '\r'.code) append(c.toChar()) } }
@@ -44,7 +47,7 @@ class LostAnswerTest {
                             repeat(length) { i.read() }
                             fun say(head: String, body: String = "{}") { c.getOutputStream().write("HTTP/1.1 $head\r\nDate: Mon, 01 Jan 2035 00:00:00 GMT\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray()) }
                             val to = redirect
-                            if (first.startsWith("GET")) say("200 OK", """{"memos":[]}""")
+                            if (first.startsWith("GET")) told.let { say(it.first, it.second) }
                             else {
                                 taken += first.substringBeforeLast(' ')
                                 val a = answer
@@ -126,6 +129,19 @@ class LostAnswerTest {
         for (to in listOf("https://memos.example.org/login", "https://memos.example.org/api/v1/memos/1", "http://memos.example.org/api/v1/memos/1?x=1", "https://sso.example.org/api/v1/memos/1?x=1")) {
             assertTrue(to, !moved("http://memos.example.org/api/v1/memos/1?x=1", to))
         }
+    }
+
+    /** Only Memos' own word that a file is gone counts: without it nothing is sent again or left out. */
+    @Test fun aFileIsOnlyGoneWhenMemosSaysSo() = runBlocking {
+        suspend fun asked(status: String, body: String): Boolean? { told = status to body; return api().hasResource("attachments/abc") }
+        assertEquals(true, asked("200 OK", """{"name":"attachments/abc","filename":"a.jpg"}"""))
+        assertEquals(false, asked("404 Not Found", """{"code":5,"message":"attachment not found"}"""))
+        assertEquals(null, asked("404 Not Found", """{"code":5,"message":"Not Found"}"""))
+        assertEquals(null, asked("404 Not Found", """{"message":"nothing at this address"}"""))
+        assertEquals(null, asked("405 Method Not Allowed", """{"message":"not allowed"}"""))
+        assertEquals(null, asked("200 OK", """{"name":"attachments/other","filename":"a.jpg"}"""))
+        assertTrue(runCatching { asked("500 Internal Server Error", """{"code":13,"message":"no"}""") }.isFailure)
+        assertEquals(null, MemosV0(address, client, "token").hasResource("1"))
     }
 
     @Test fun theIdGoesAlong() = runBlocking {

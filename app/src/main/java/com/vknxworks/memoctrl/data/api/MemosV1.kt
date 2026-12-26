@@ -554,6 +554,13 @@ class MemosV1(
         if (e.status in setOf(400, 404, 405, 410)) null else throw e
     }
 
+    override suspend fun hasResource(remoteId: String): Boolean? = try {
+        val there = routed { http.fetchJson(request(api("attachments").addPathSegment(idOf(remoteId)).build()).build(), V1Attachment.serializer()) }
+        if (idOf(convert(there).remoteId) == idOf(remoteId)) true else null
+    } catch (e: ApiException) {
+        if (e.notFound) false else if (e.status in setOf(400, 404, 405, 410)) null else throw e
+    }
+
     override suspend fun deleteResource(remoteId: String) {
         routed { http.fetchText(request(api("attachments").addPathSegment(idOf(remoteId)).build()).delete().build()) }
     }
