@@ -52,7 +52,6 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import com.vknxworks.memoctrl.R
 import com.vknxworks.memoctrl.str
 
@@ -81,8 +80,6 @@ class SyncingRepository(
     private val deferred = DeferredPushScheduler(scope, deferredPushDelayMillis) { identifier ->
         if (db.getMemoById(identifier, accountKey)?.needsSync == true) enqueuePushMemo(identifier)
     }
-    /** [Seen.mark] of the text the server has, per memo there, as far as this run of the app knows. */
-    private val knownThere = ConcurrentHashMap<String, String>()
     private var pendingDetailedError: String? = null
     private val _syncStatus = MutableStateFlow(SyncStatus())
     val syncStatus: StateFlow<SyncStatus> = _syncStatus.asStateFlow()
@@ -202,7 +199,7 @@ class SyncingRepository(
                 lastModified = nextLastModified(existing),
                 resources = emptyList(),
             )
-            if (db.insertMemoIfUnchanged(updated, existing.lastModified)) break
+            if (change { insertMemoIfUnchanged(updated, existing.lastModified).also { if (it) beforeChange(existing) } }) break
         }
         refreshUnsyncedCount()
         enqueuePushMemo(identifier)
@@ -297,22 +294,23 @@ class SyncingRepository(
             updated = existing.copy(
                 content = content ?: existing.content,
                 location = if (location != null) location.value else existing.location,
-                visibility = visibility ?: existing.visibility,
+                visibility = visibility?.let { seen?.visibility(it, existing.visibility) ?: it } ?: existing.visibility,
                 pinned = pinned ?: existing.pinned,
                 needsSync = pending,
                 isDeleted = false,
                 lastModified = nextLastModified(existing),
                 resources = emptyList(),
             )
-            if (!existing.needsSync && existing.remoteId != null) knownThere[existing.remoteId] = Seen.mark(existing.content)
             // (Its files stay with the first one.)
             second = existing.takeIf { seen?.overtaken(it.content, updated.content) == true }?.let { secondMemo(it) }
-        } while (!change { insertMemoIfUnchanged(updated, existing.lastModified).also { if (it) second?.let(::insertMemo) } })
+        } while (!change { insertMemoIfUnchanged(updated, existing.lastModified).also { if (it) { beforeChange(existing); second?.let(::insertMemo) } } })
 
         if (resources != null) {
             val keep = resources.mapTo(HashSet()) { it.identifier }
             change {
-                getMemoResources(identifier, accountKey).filter { it.identifier !in keep }.forEach { deleteResource(it) }
+                val out = getMemoResources(identifier, accountKey).filter { it.identifier !in keep }
+                out.forEach { deleteResource(it) }
+                takenOut(identifier, out)
             }
             resources.forEach { db.attachResourceToMemo(it, identifier, accountKey) }
         }
@@ -320,6 +318,19 @@ class SyncingRepository(
         refreshUnsyncedCount()
         if (deferPush) deferred.schedule(identifier) else enqueuePushMemo(identifier)
         return withResources(updated) to second?.identifier
+    }
+
+    /** Remembers what the server has of [memo], as it was read, when this is the first change to it since it was in step. */
+    private fun MemoDatabase.Batch.beforeChange(memo: MemoEntity) {
+        if (!memo.needsSync && memo.remoteId != null) putOnServer(memo.identifier, OnServer(listOf(Seen.mark(memo.content))))
+    }
+
+    /** Remembers that these were taken out of the memo here: a change on another device doesn't bring them back. */
+    private fun MemoDatabase.Batch.takenOut(memoId: String, resources: List<ResourceEntity>) {
+        val ids = resources.mapNotNull { it.remoteId }
+        if (ids.isEmpty()) return
+        val there = getOnServer(memoId) ?: OnServer()
+        putOnServer(memoId, there.copy(removed = there.removed + ids))
     }
 
     /** A new memo with what is in [memo], to be sent. Not pinned: one of the two is enough. */
@@ -344,7 +355,10 @@ class SyncingRepository(
             permanentlyDeleteMemo(identifier)
             return
         }
-        db.insertMemo(memo.copy(isDeleted = true, needsSync = true, lastModified = nextLastModified(memo)))
+        change {
+            beforeChange(memo)
+            insertMemo(memo.copy(isDeleted = true, needsSync = true, lastModified = nextLastModified(memo)))
+        }
         refreshUnsyncedCount()
         deferred.cancel(identifier)
         enqueuePushMemo(identifier)
@@ -356,7 +370,10 @@ class SyncingRepository(
 
     private suspend fun setArchived(identifier: String, archived: Boolean) {
         val memo = db.getMemoById(identifier, accountKey) ?: return
-        db.insertMemo(memo.copy(archived = archived, needsSync = pending, lastModified = nextLastModified(memo)))
+        change {
+            beforeChange(memo)
+            insertMemo(memo.copy(archived = archived, needsSync = pending, lastModified = nextLastModified(memo)))
+        }
         refreshUnsyncedCount()
         enqueuePushMemo(identifier)
     }
@@ -378,9 +395,7 @@ class SyncingRepository(
         )
         db.insertResource(resource)
         if (resource.memoId != null) {
-            db.getMemoById(resource.memoId, accountKey)?.let { memo ->
-                db.insertMemo(memo.copy(needsSync = pending, lastModified = nextLastModified(memo)))
-            }
+            changeFiles(resource.memoId, null)
             enqueuePushMemo(resource.memoId)
         } else {
             enqueuePushResource(resource.identifier)
@@ -397,13 +412,19 @@ class SyncingRepository(
             resource.remoteId != null && isRemoteUsed(resource.remoteId, accountKey)
         }
         if (!memoId.isNullOrBlank()) {
-            db.getMemoById(memoId, accountKey)?.let { memo ->
-                db.insertMemo(memo.copy(needsSync = pending, lastModified = nextLastModified(memo)))
-            }
+            changeFiles(memoId, resource)
         }
         if (!elsewhere) resource.remoteId?.let { enqueueDeleteRemoteResource(it) }
         if (!memoId.isNullOrBlank()) enqueuePushMemo(memoId)
         refreshUnsyncedCount()
+    }
+
+    /** The attachments of a memo changed: it has to be sent. [out]: the one that was taken out. */
+    private suspend fun changeFiles(memoId: String, out: ResourceEntity?) = change {
+        val memo = getMemoById(memoId, accountKey) ?: return@change
+        beforeChange(memo)
+        if (out != null) takenOut(memoId, listOf(out))
+        insertMemo(memo.copy(needsSync = pending, lastModified = nextLastModified(memo)))
     }
 
     /** Keeps a downloaded server file as the attachment's copy on the phone, so it opens offline next time. */
@@ -678,7 +699,7 @@ class SyncingRepository(
             theirs?.takeIf { hasRemoteChanged(local, it) }?.let { there ->
                 if (!local.isDeleted) return keepBoth(local, there)
                 // Deleted here, changed there: it comes back with the new text, as in a sync.
-                if (Seen.losesText(there, local.content, knownThere[local.remoteId])) {
+                if (Seen.losesText(there, local.content, change { getOnServer(local.identifier) })) {
                     applyRemoteMemo(there, local.identifier, expectedLastModified = local.lastModified)
                     return true
                 }
@@ -700,6 +721,8 @@ class SyncingRepository(
 
         if (!forceCreate && local.remoteId != null) {
             var result: RemoteMemo? = null
+            // Written down first: the answer can get lost although the server has it.
+            val sent = change { (getOnServer(identifier) ?: OnServer()).sending(local.content).also { putOnServer(identifier, it) } }
             val ok = tryRemote {
                 result = remote.updateMemo(
                     remoteId = local.remoteId,
@@ -713,7 +736,7 @@ class SyncingRepository(
             }
             val updated = result
             if (!ok || updated == null) return false
-            knownThere[local.remoteId] = Seen.mark(updated.content)
+            change { if (getMemoById(identifier, accountKey) != null) putOnServer(identifier, (getOnServer(identifier) ?: sent).answered(updated.content, sent)) }
             reconcileServerCreatedMemo(local, updated.copy(archived = local.archived))
             return true
         }
@@ -766,7 +789,8 @@ class SyncingRepository(
         var remoteMemo = created
         if (!ok || remoteMemo == null) return false
         val createdId = remoteMemoId(remoteMemo)
-        knownThere[createdId] = Seen.mark(remoteMemo.content)
+        val asCreated = OnServer(listOf(Seen.mark(remoteMemo.content)))
+        change { if (getMemoById(identifier, accountKey) != null) putOnServer(identifier, (getOnServer(identifier) ?: asCreated).copy(texts = asCreated.texts)) }
 
         // A new memo can't be created pinned or archived; set those right after.
         if (local.pinned || local.archived) {
@@ -806,21 +830,28 @@ class SyncingRepository(
         repeat(MAX_RECONCILE_ATTEMPTS) {
             val local = db.getMemoById(memo.identifier, accountKey) ?: return true
             if (local.isDeleted) return false
-            val second = if (Seen.losesText(theirs, local.content, knownThere[remoteId])) {
+            val there = change { getOnServer(local.identifier) }
+            val second = if (Seen.losesText(theirs, local.content, there)) {
                 secondMemo(local.copy(content = theirs.content, location = theirs.location, date = theirs.date, visibility = theirs.visibility, archived = theirs.archived))
             } else {
                 null
             }
             val written = change {
-                val linked = local.copy(remoteId = remoteId, lastSyncedAt = updatedAt, needsSync = true, lastModified = nextLastModified(local), resources = emptyList())
+                val linked = local.copy(
+                    remoteId = remoteId, lastSyncedAt = updatedAt, needsSync = true, lastModified = nextLastModified(local), resources = emptyList(),
+                    // Never seen by more people than either side wants.
+                    visibility = Seen.stricter(local.visibility, theirs.visibility),
+                )
                 if (!insertMemoIfUnchanged(linked, local.lastModified)) return@change false
                 second?.let(::insertMemo)
                 val here = getMemoResources(local.identifier, accountKey).mapNotNullTo(HashSet()) { it.remoteId }
-                theirs.resources.filter { remoteResourceId(it) !in here }.forEach { insertResource(fromServer(it, local.identifier)) }
+                // Read again here: something can have been taken out since.
+                val out = getOnServer(local.identifier)?.removed.orEmpty()
+                putOnServer(local.identifier, OnServer(listOf(Seen.mark(theirs.content)), out))
+                theirs.resources.filter { remoteResourceId(it) !in here && remoteResourceId(it) !in out }.forEach { insertResource(fromServer(it, local.identifier)) }
                 true
             }
             if (!written) return@repeat
-            knownThere[remoteId] = Seen.mark(theirs.content)
             val first = pushLocalMemo(local.identifier)
             return (second == null || pushLocalMemo(second.identifier, forceCreate = true)) && first
         }

@@ -444,7 +444,8 @@ class MemosV1(
             if (e.notFound) return null
             throw e
         }
-        if (idOf(memo.name) != idOf(remoteId)) throw ApiException(str(R.string.error_not_memos))
+        // (An answer with nothing but its name says nothing about the memo.)
+        if (idOf(memo.name) != idOf(remoteId) || memo.content == null && memo.updateTime == null && memo.createTime == null) throw ApiException(str(R.string.error_not_memos))
         return convert(memo)
     }
 

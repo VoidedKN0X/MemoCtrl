@@ -12,6 +12,9 @@ CHECKED_LINE
 - **A change made on another device no longer disappears.** When you save a memo that was changed elsewhere meanwhile, your text stays in it and the other text becomes a second memo. MemoCtrl says so while you're editing. Before, your text could go over the other one, because this phone hadn't seen it yet. MemoCtrl now asks the server first.
 - Photos and files that another device added to a memo stay in it when you save.
 - A memo that you delete here comes back when its text was changed on another device and this phone hadn't seen that yet.
+- A memo that another device made private, or visible to fewer people, stays that way when you change its text here. When both devices changed who can see it, the stricter choice stays.
+- Photos and files that you take out of a memo stay out, also when another device changed the memo meanwhile.
+- Known: a change that was still waiting to be sent when you updated MemoCtrl can leave a second memo with the older text, when the memo was also changed on another device.
 
 ### Changed
 - When a sync finds a memo that was changed in two places, your text now stays in the memo, with its photos, and the text from the server becomes the second one. It was the other way round.

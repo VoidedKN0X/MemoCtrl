@@ -107,7 +107,7 @@ class MissingMemosTest {
 
     @Test fun everyOtherAnswerLeavesAllAsItWas() {
         for (a in listOf(
-            "200 OK" to "", "200 OK" to "{}", "200 OK" to """{"memos":[]}""", "200 OK" to "<html>Sign in</html>", "200 OK" to """{"name":"memos/other"}""",
+            "200 OK" to "", "200 OK" to "{}", "200 OK" to """{"memos":[]}""", "200 OK" to "<html>Sign in</html>", "200 OK" to """{"name":"memos/other"}""", "200 OK" to """{"name":"memos/m1"}""",
             "404 Not Found" to "<html>404</html>", "404 Not Found" to "", "404 Not Found" to """{"message":"no Route matched with those values"}""",
             "404 Not Found" to """{"message":"Not Found"}""", "404 Not Found" to """{"error":"Not Found"}""", "404 Not Found" to """{"code":5,"message":"Not Found","details":[]}""", "404 Not Found" to """{"code":404,"message":"memo not found"}""",
             "403 Forbidden" to """{"code":7,"message":"permission denied"}""", "502 Bad Gateway" to "", "503 Service Unavailable" to """{"code":5,"message":"memo not found"}""",
@@ -203,7 +203,7 @@ class MissingMemosTest {
         val phone = Phone(memo(1, id = "1"), memo(2, id = "2"))
         assertNull(settle(phone, v0))
         assertEquals(listOf("deleted p1", "merged p2 on the server"), phone.done)
-        for (a in listOf("200 OK" to "", "200 OK" to "{}", "200 OK" to "[]", "404 Not Found" to """{"message":"Not Found"}""", "404 Not Found" to "<html>")) {
+        for (a in listOf("200 OK" to "", "200 OK" to "{}", "200 OK" to """{"id":1}""", "200 OK" to "[]", "404 Not Found" to """{"message":"Not Found"}""", "404 Not Found" to "<html>")) {
             answer = { a }
             val other = Phone(memo(1, id = "1"))
             assertNotNull("$a", settle(other, v0)?.error)

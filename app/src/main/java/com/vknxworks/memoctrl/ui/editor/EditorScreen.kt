@@ -154,13 +154,17 @@ class EditorModel : ViewModel() {
     /** Another device had changed the memo meanwhile, and that text became a second one: to be said once. */
     var otherKept by mutableStateOf(false)
 
+    /** Who can see the memo, as asked for here and as it is: another device had changed that meanwhile. */
+    var visibilityThere by mutableStateOf<Pair<MemoVisibility, MemoVisibility>?>(null)
+
     /** Saves to the memo [id]. When that one is gone meanwhile, what was typed is kept as a new memo. */
     suspend fun saveTo(
         repo: SyncingRepository, id: String, content: String, changed: List<ResourceEntity>?, visibility: MemoVisibility, location: MemoLocation?, deferPush: Boolean = false,
     ): MemoEntity = try {
-        val before = seen ?: Seen(Seen.mark(content))
+        val before = seen ?: Seen(Seen.mark(content), visibility = visibility)
         val (memo, second) = repo.updateSeen(id, before, content, changed, visibility, deferPush = deferPush, location = MemoLocationChange(location))
-        seen = (seen ?: before).copy(mark = Seen.mark(content))
+        seen = (seen ?: before).copy(mark = Seen.mark(content), visibility = visibility)
+        if (memo.visibility != visibility) visibilityThere = visibility to memo.visibility
         if (second) otherKept = true
         memo
     } catch (e: MemoGoneException) {
@@ -247,6 +251,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     var autosaveRow by rememberSaveable { mutableStateOf<String?>(null) }
     /** [Seen.mark] of what this editor last read or saved, for when Android ends the app in between. */
     var seenMark by rememberSaveable { mutableStateOf<String?>(null) }
+    var seenVisibility by rememberSaveable { mutableStateOf<MemoVisibility?>(null) }
     var initialized by remember { mutableStateOf(false) }
     // Only when the text itself came back too: a very long one doesn't, and is read again.
     var restored by rememberSaveable(stateSaver = Saver<Boolean, Boolean>(save = { it && text.text.length <= MAX_SAVED_TEXT }, restore = { it })) { mutableStateOf(false) }
@@ -275,7 +280,15 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         Toast.makeText(context, R.string.editor_saved_as_new, Toast.LENGTH_LONG).show()
     }
     LaunchedEffect(model.savedAsNew, model.otherKept) { sayIfNew() }
-    LaunchedEffect(model.seen) { model.seen?.let { seenMark = it.mark } }
+    LaunchedEffect(model.seen) { model.seen?.let { seenMark = it.mark; seenVisibility = it.visibility } }
+    LaunchedEffect(model.visibilityThere) {
+        val (asked, now) = model.visibilityThere ?: return@LaunchedEffect
+        if (visibility == asked) {
+            model.seen = model.seen?.copy(visibility = now)
+            visibility = now
+        }
+        model.visibilityThere = null
+    }
 
     /** Where unsaved changes to an existing memo are kept when the app lock closes the editor. */
     val editDraftKey = memoId?.let { com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(accountKey, it) }
@@ -460,7 +473,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
             autosaveRow?.let { repo.getMemo(it) }?.takeIf { !it.isDeleted }?.let { own ->
                 model.autosaveId = own.identifier
                 model.resources.addAll(own.resources)
-                model.seen = Seen.of(own).let { it.copy(mark = seenMark ?: it.mark) }
+                model.seen = Seen.of(own).let { it.copy(mark = seenMark ?: it.mark, visibility = seenVisibility ?: it.visibility) }
             }
             val row = memoId?.let { repo.getMemo(it) }
             when {
@@ -468,7 +481,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                     model.baseline = row
                     model.resources.clear()
                     model.resources.addAll(row.resources)
-                    model.seen = Seen.of(row).let { if (restored) it.copy(mark = seenMark ?: it.mark) else it }
+                    model.seen = Seen.of(row).let { if (restored) it.copy(mark = seenMark ?: it.mark, visibility = seenVisibility ?: it.visibility) else it }
                     if (!restored) {
                         location = row.location
                         text = TextFieldValue(row.content, TextRange(row.content.length))

@@ -12,6 +12,7 @@ import com.vknxworks.memoctrl.data.severalTimes
 import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.str
 import com.vknxworks.memoctrl.data.model.MemoEntity
+import com.vknxworks.memoctrl.data.sync.OnServer
 import com.vknxworks.memoctrl.data.sync.PendingCreate
 import com.vknxworks.memoctrl.data.model.MemoLocation
 import com.vknxworks.memoctrl.data.model.MemoVisibility
@@ -222,6 +223,15 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
         )
         db.execSQL(
             """
+            CREATE TABLE IF NOT EXISTS on_server (
+                memo_id TEXT NOT NULL PRIMARY KEY REFERENCES memos(identifier) ON DELETE CASCADE,
+                texts TEXT NOT NULL,
+                removed TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            """
             CREATE TABLE IF NOT EXISTS pending_uploads (
                 resource_id TEXT NOT NULL PRIMARY KEY REFERENCES resources(identifier) ON DELETE CASCADE,
                 id TEXT NOT NULL
@@ -318,6 +328,23 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
 
         fun getMemoResources(memoId: String, accountKey: String): List<ResourceEntity> =
             sql.queryResources("memo_id = ? AND account_key = ?", arrayOf(memoId, accountKey), "date ASC")
+
+        /** What the server can have of this memo, null when that isn't known. */
+        fun getOnServer(memoId: String): OnServer? =
+            sql.query("on_server", arrayOf("texts", "removed"), "memo_id = ?", arrayOf(memoId), null, null, null).use { c ->
+                if (!c.moveToFirst()) return@use null
+                fun list(i: Int) = c.getString(i).split('\n').filter { it.isNotEmpty() }
+                OnServer(list(0), list(1).toSet())
+            }
+
+        fun putOnServer(memoId: String, there: OnServer) {
+            val row = ContentValues().apply {
+                put("memo_id", memoId)
+                put("texts", there.texts.joinToString("\n"))
+                put("removed", there.removed.joinToString("\n"))
+            }
+            sql.insertWithOnConflict("on_server", null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        }
 
         /** Same as [MemoDatabase.insertMemo]. */
         fun insertMemo(memo: MemoEntity) {
@@ -560,6 +587,7 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
                 for (m in memos) {
                     // What was sent before went to another account.
                     delete("pending_creates", "memo_id = ?", arrayOf(m.identifier))
+                    delete("on_server", "memo_id = ?", arrayOf(m.identifier))
                     if (m.isDeleted) {
                         delete("memos", "identifier = ?", arrayOf(m.identifier))
                         continue

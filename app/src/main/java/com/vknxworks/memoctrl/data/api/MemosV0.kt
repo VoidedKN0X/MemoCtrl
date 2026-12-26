@@ -200,13 +200,14 @@ class MemosV0(
     override suspend fun findMemo(remoteId: String): RemoteMemo? {
         val id = remoteId.toLongOrNull() ?: throw ApiException(str(R.string.error_unknown_memo))
         val memo = try {
-            convert(http.fetchJson(request(base.path("api/v1/memo").addPathSegment(id.toString()).build()).build(), V0Memo.serializer()))
+            http.fetchJson(request(base.path("api/v1/memo").addPathSegment(id.toString()).build()).build(), V0Memo.serializer())
         } catch (e: ApiException) {
             if (e.notFound) return null
             throw e
         }
-        if (memo.remoteId != id.toString()) throw ApiException(str(R.string.error_not_memos))
-        return memo
+        // (An answer with nothing but its number says nothing about the memo.)
+        if (memo.id != id || memo.updatedTs == 0L && memo.createdTs == 0L) throw ApiException(str(R.string.error_not_memos))
+        return convert(memo)
     }
 
     override suspend fun listExploreMemos(pageSize: Int, pageToken: String?): Pair<List<RemoteMemo>, String?> {
