@@ -307,6 +307,9 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
     inner class Batch internal constructor(private val sql: SQLiteDatabase) {
         internal var wrote = false
 
+        /** Attachments that are gone in this batch (or have another file now); their files can go after it. */
+        val gone = ArrayList<ResourceEntity>()
+
         fun getMemoById(identifier: String, accountKey: String): MemoEntity? =
             sql.queryMemos("identifier = ? AND account_key = ?", arrayOf(identifier, accountKey)).firstOrNull()
 
@@ -339,16 +342,21 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
 
         /**
          * Deletes [memo], when nothing about it changed since it was read and nothing of it still has to be sent.
-         * Returns the attachments it had, or null when it stays.
+         * False when it stays.
          */
-        fun deleteMemoIfUnchanged(memo: MemoEntity): List<ResourceEntity>? {
-            val now = getMemoById(memo.identifier, memo.accountKey) ?: return emptyList()
-            if (now.lastModified != memo.lastModified || now.remoteId != memo.remoteId || now.isDeleted != memo.isDeleted) return null
+        fun deleteMemoIfUnchanged(memo: MemoEntity): Boolean {
+            val now = getMemoById(memo.identifier, memo.accountKey) ?: return true
+            if (now.lastModified != memo.lastModified || now.remoteId != memo.remoteId || now.isDeleted != memo.isDeleted) return false
             val resources = getMemoResources(memo.identifier, memo.accountKey)
-            if (!now.isDeleted && (now.needsSync || resources.any { it.remoteId == null })) return null
-            sql.delete("memos", "identifier = ?", arrayOf(memo.identifier))
+            if (!now.isDeleted && (now.needsSync || resources.any { it.remoteId == null })) return false
+            deleteMemo(memo.identifier, memo.accountKey)
+            return true
+        }
+
+        fun deleteMemo(identifier: String, accountKey: String) {
+            gone += getMemoResources(identifier, accountKey)
+            sql.delete("memos", "identifier = ? AND account_key = ?", arrayOf(identifier, accountKey))
             wrote = true
-            return resources
         }
 
         /** Same as [MemoDatabase.insertResource]. */
@@ -357,9 +365,9 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             wrote = true
         }
 
-        /** Same as [MemoDatabase.deleteResource]. */
-        fun deleteResource(identifier: String) {
-            sql.delete("resources", "identifier = ?", arrayOf(identifier))
+        fun deleteResource(resource: ResourceEntity) {
+            sql.delete("resources", "identifier = ?", arrayOf(resource.identifier))
+            gone += resource
             wrote = true
         }
     }

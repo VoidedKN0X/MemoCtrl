@@ -270,8 +270,8 @@ class SyncingRepository(
 
         if (resources != null) {
             val keep = resources.mapTo(HashSet()) { it.identifier }
-            db.batch {
-                getMemoResources(identifier, accountKey).filter { it.identifier !in keep }.forEach { dropResource(this, it) }
+            change {
+                getMemoResources(identifier, accountKey).filter { it.identifier !in keep }.forEach { deleteResource(it) }
             }
             resources.forEach { db.attachResourceToMemo(it, identifier, accountKey) }
         }
@@ -339,8 +339,8 @@ class SyncingRepository(
     suspend fun deleteResource(identifier: String) {
         val resource = db.getResourceById(identifier, accountKey) ?: return
         val memoId = resource.memoId
-        val elsewhere = db.batch {
-            dropResource(this, resource)
+        val elsewhere = change {
+            deleteResource(resource)
             resource.remoteId != null && isRemoteUsed(resource.remoteId, accountKey)
         }
         if (!memoId.isNullOrBlank()) {
@@ -364,9 +364,9 @@ class SyncingRepository(
             uri = if (resource.remoteId == null && resource.uri.toUri().scheme == "file") canonical else resource.uri,
             localUri = canonical,
         )
-        db.batch {
+        change {
             insertResource(updated)
-            dropFile(this, resource)
+            gone += resource
         }
         return updated
     }
@@ -423,7 +423,7 @@ class SyncingRepository(
         try {
             for (group in remoteMemos.chunked(SYNC_BATCH_SIZE)) {
                 val waiting = ArrayList<RemoteMemo>()
-                db.batch(announce = false) {
+                change(announce = false) {
                     for (remoteMemo in group) {
                         if (mergeLocally(this, remoteMemo, localByRemoteId) != null) waiting += remoteMemo
                     }
@@ -485,7 +485,7 @@ class SyncingRepository(
     /** Merges one of the server's memos, with the requests that takes. False when one of them failed. */
     private suspend fun mergeWithServer(remoteMemo: RemoteMemo, localByRemoteId: Map<String, MemoEntity>): Boolean {
         // Read and decided right before the request: autosave keeps writing during a sync.
-        val needed = db.batch { mergeLocally(this, remoteMemo, localByRemoteId) } ?: return true
+        val needed = change { mergeLocally(this, remoteMemo, localByRemoteId) } ?: return true
         val local = needed.local
         return when (needed.step) {
             ServerStep.DELETE_ON_SERVER ->
@@ -735,7 +735,7 @@ class SyncingRepository(
             lastModified = Instant.now(),
             resources = emptyList(),
         )
-        db.batch {
+        change {
             insertMemo(copy)
             getMemoResources(local.identifier, accountKey).forEach { r ->
                 insertResource(r.copy(identifier = UUID.randomUUID().toString(), memoId = copy.identifier))
@@ -813,7 +813,7 @@ class SyncingRepository(
         preferredLocalIdentifier: String? = null,
         keepPendingResources: Boolean = false,
         expectedLastModified: Instant? = null,
-    ): Boolean = db.batch { applyRemoteMemoIn(this, remoteMemo, preferredLocalIdentifier, keepPendingResources, expectedLastModified) }
+    ): Boolean = change { applyRemoteMemoIn(this, remoteMemo, preferredLocalIdentifier, keepPendingResources, expectedLastModified) }
 
     /** [applyRemoteMemo] inside a batch: the memo and its attachments are read and written in one go. */
     private fun applyRemoteMemoIn(
@@ -854,7 +854,7 @@ class SyncingRepository(
         val remoteIds = remoteMemo.resources.mapTo(HashSet()) { remoteResourceId(it) }
         currentResources.forEach { r ->
             if (keepPendingResources && r.remoteId == null) return@forEach
-            if (r.remoteId !in remoteIds) dropResource(db, r)
+            if (r.remoteId !in remoteIds) db.deleteResource(r)
         }
         remoteMemo.resources.forEach { res ->
             val rid = remoteResourceId(res)
@@ -996,9 +996,7 @@ class SyncingRepository(
 
     /** Deletes [memo] from the phone with its files, unless it changed since it was read. False when it stays. */
     private suspend fun deleteIfUnchanged(memo: MemoEntity): Boolean {
-        val resources = db.batch { deleteMemoIfUnchanged(memo) } ?: return false
-        db.batch { resources.forEach { dropFile(this, it) } }
-        return true
+        return change { deleteMemoIfUnchanged(memo) }
     }
 
     /** The server doesn't have [memo] any more. Changes to it that the app lock kept aside become a new memo first. */
@@ -1018,10 +1016,7 @@ class SyncingRepository(
     }
 
     private suspend fun permanentlyDeleteMemo(identifier: String) {
-        db.getMemoById(identifier, accountKey) ?: return
-        val resources = db.getMemoResources(identifier, accountKey)
-        db.deleteMemo(identifier)
-        db.batch { resources.forEach { dropFile(this, it) } }
+        change { deleteMemo(identifier, accountKey) }
     }
 
     private fun fileOf(uri: String): File? {
@@ -1034,10 +1029,18 @@ class SyncingRepository(
     private fun existingLocalFile(resource: ResourceEntity): File? =
         (resource.localUri?.let(::fileOf) ?: fileOf(resource.uri))?.takeIf { it.exists() }
 
-    /** Takes an attachment away, with its file. */
-    private fun dropResource(db: MemoDatabase.Batch, resource: ResourceEntity) {
-        db.deleteResource(resource.identifier)
-        dropFile(db, resource)
+    /**
+     * Every change to memos and attachments together. The files of attachments that went are deleted only after the rows
+     * are on storage: a change that couldn't be written (storage full) leaves both as they were.
+     */
+    private suspend fun <T> change(announce: Boolean = true, block: MemoDatabase.Batch.() -> T): T {
+        lateinit var gone: List<ResourceEntity>
+        val result = db.batch(announce) {
+            gone = this.gone
+            block()
+        }
+        if (gone.isNotEmpty()) db.batch { gone.forEach { dropFile(this, it) } }
+        return result
     }
 
     /**

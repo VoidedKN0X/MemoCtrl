@@ -63,7 +63,8 @@ class UnreadableTest {
     }
 
     @Test fun settingsThatCanBeReadAgain() = damaged({ it.copyOf(it.size - 3) }) { s, whole, _ ->
-        file.writeBytes(whole)
+        // In one go: a read in between would find an empty file.
+        assertTrue(File(dir, "whole").apply { writeBytes(whole) }.renameTo(file))
         s.tryAgain()
         assertEquals("mine", s.data.first()[key])
     }
