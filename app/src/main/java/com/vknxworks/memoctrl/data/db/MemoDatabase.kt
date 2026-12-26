@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 private const val NAME = "memoctrl.db"
 
 /** Every table, what points to another one first. */
-private val ALL = listOf("pending_uploads", "pending_creates", "resources", "memos")
+private val ALL = listOf("pending_uploads", "pending_creates", "on_server", "resources", "memos")
 
 /** The memos on this phone can't be read now; the first screen says so. */
 class MemosUnreadableException : java.io.IOException(str(R.string.memos_unreadable_title))
