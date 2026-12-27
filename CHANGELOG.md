@@ -9,7 +9,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 CHECKED_LINE
 
 ### Fixed
-- When your settings can't be read, exporting them leaves no empty file behind. Found by reading the code.
+- When your settings can't be read, exporting them leaves no empty file behind, also when Android closed MemoCtrl while you chose the file.
 - A settings file that couldn't be written to its end is deleted, not left half.
 
 ## v0.16.8 (2026-12-26)
