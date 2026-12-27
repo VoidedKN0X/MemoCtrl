@@ -12,6 +12,29 @@ import java.io.OutputStream
  * but an existing one can be picked there too: then it's still whole, and deleting it would lose it.
  */
 internal object ChosenFile {
+    /** Writes the file at [uri] with [write]. When that fails halfway the unfinished file is deleted. Off the main thread. */
+    fun write(resolver: ContentResolver, uri: Uri, write: (OutputStream) -> Unit) = write(
+        open = { resolver.openOutputStream(uri, "wt") },
+        delete = { DocumentsContract.deleteDocument(resolver, uri) },
+        untouched = { deleteIfEmpty(resolver, uri) },
+        write = write,
+    )
+
+    internal fun write(open: () -> OutputStream?, delete: () -> Unit, untouched: () -> Unit, write: (OutputStream) -> Unit) {
+        val out = try {
+            open() ?: throw IOException("no stream")
+        } catch (e: Exception) {
+            untouched()
+            throw e
+        }
+        try {
+            out.use(write)
+        } catch (e: Exception) {
+            runCatching { delete() }
+            throw e
+        }
+    }
+
     /** Only a file that is known to be empty, by its [size] and by what it gives ([firstByte], -1 at the end), may go. */
     fun mayDelete(size: Long?, firstByte: Int?): Boolean = size == 0L && firstByte == -1
 

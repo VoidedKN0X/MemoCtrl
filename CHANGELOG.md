@@ -4,6 +4,14 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.9 (2026-12-27)
+
+CHECKED_LINE
+
+### Fixed
+- When your settings can't be read, exporting them leaves no empty file behind. Found by reading the code.
+- A settings file that couldn't be written to its end is deleted, not left half.
+
 ## v0.16.8 (2026-12-26)
 
 Checked before this release was published, on a Samsung Galaxy S9 with test builds shrunk like the released ones, a made-up account and made-up memos, stand-ins for a Memos server on a computer, and without a crash. **Changes:** a change three seconds after the last one, sent to a server that closes idle connections without a word, arrived once; a memo changed here and deleted on another device was sent again as one new memo, without photos, with a photo that this phone still had, with one it no longer had, and with a second photo added after the deletion, and the next syncs sent nothing again; the message about a second memo with the text from another device, with the list in front, after an unlock and after a sync by hand. **App lock:** updating from 0.16.7 with the lock on, where the memos and the sign-in stayed; turning the lock off and on again with a restart after each, also with Cancel and Back tapped while it was being saved; and typing four digits, turning the phone and finishing the PIN, in Dutch and German with large text. **Looks:** the list, the editor, the account page and the settings in the light theme and with large and the largest text, and the first page in Dutch, German and French. At the largest size, three long texts in the settings end in dots. It opened in 0.25 seconds, as before. **Only in automatic tests:** who can see a memo changed elsewhere after a lost answer, and the phone's secure storage not answering while the lock is turned off. **Not tried:** a real Memos server, the fingerprint, and settings that can't be read.

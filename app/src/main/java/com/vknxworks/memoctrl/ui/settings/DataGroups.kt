@@ -164,13 +164,14 @@ private fun SettingsFileGroup() {
             // Android may have ended MemoCtrl while the file was picked: never the standard settings in place of yours.
             val mine = c.settings.known()
             if (mine == null) {
+                withContext(Dispatchers.IO) { com.vknxworks.memoctrl.data.files.ChosenFile.deleteIfEmpty(app.contentResolver, uri) }
                 withContext(Dispatchers.Main) { Toast.makeText(app, R.string.settings_unreadable_title, Toast.LENGTH_LONG).show() }
                 return@launch
             }
             val ok = runCatching {
                 val text = SettingsBackups.export(mine, BuildConfig.VERSION_NAME, OffsetDateTime.now().toString())
                 withContext(Dispatchers.IO) {
-                    app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: throw java.io.IOException()
+                    com.vknxworks.memoctrl.data.files.ChosenFile.write(app.contentResolver, uri) { it.write(text.toByteArray()) }
                 }
             }.isSuccess
             withContext(Dispatchers.Main) {
