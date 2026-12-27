@@ -114,7 +114,7 @@ private data class V1ListReactions(val reactions: List<V1Reaction> = emptyList()
 private data class V1UpsertReaction(val reaction: V1Reaction)
 
 @Serializable
-private data class V1ListRelations(val relations: List<V1Relation> = emptyList(), val nextPageToken: String? = null)
+private data class V1ListRelations(val relations: List<V1Relation>? = null, val nextPageToken: String? = null)
 
 @Serializable
 private data class V1SetRelations(val relations: List<V1Relation>)
@@ -790,8 +790,11 @@ class MemosV1(
         }
     }
 
-    override suspend fun listRelations(memoRemoteId: String): List<RemoteRelation> {
-        val out = ArrayList<RemoteRelation>()
+    override suspend fun listRelations(memoRemoteId: String): List<RemoteRelation> = relations(memoRemoteId).first.orEmpty().mapNotNull(::convert)
+
+    /** What the server lists, and whether that's all of it. Without a list in the answer: null. */
+    private suspend fun relations(memoRemoteId: String): Pair<List<V1Relation>?, Boolean> {
+        val out = ArrayList<V1Relation>()
         var token: String? = null
         do {
             val p = routed {
@@ -801,13 +804,27 @@ class MemosV1(
                 }.build()
                 http.fetchJson(request(url).build(), V1ListRelations.serializer())
             }
-            out += p.relations.mapNotNull(::convert)
+            out += p.relations ?: return null to false
             token = p.nextPageToken?.takeIf { it.isNotEmpty() }
         } while (token != null && out.size < MAX_LISTED)
-        return out
+        return out to (token == null)
     }
 
-    override suspend fun setReferences(memoRemoteId: String, relatedRemoteIds: List<String>) {
+    /**
+     * Memos only takes the whole list, so it's read right before: a link made elsewhere since the page opened stays.
+     * Every Memos since 0.27 writes the list, also an empty one. One that is missing, cut off or partly unreadable is
+     * never written back.
+     */
+    override suspend fun changeReference(memoRemoteId: String, relatedRemoteId: String, on: Boolean) = referencesMutex.withLock {
+        val (all, whole) = relations(memoRemoteId)
+        if (all == null || !whole || all.any { convert(it) == null || it.type !in RELATION_TYPES }) throw ApiException(str(R.string.error_not_memos))
+        val there = all.mapNotNull(::convert).filter { !it.comment && idOf(it.memo) == idOf(memoRemoteId) }.map { idOf(it.related) }
+        val related = idOf(relatedRemoteId)
+        val next = if (on) (there + related).distinct() else there - related
+        if (next.toSet() != there.toSet()) setReferences(memoRemoteId, next)
+    }
+
+    private suspend fun setReferences(memoRemoteId: String, relatedRemoteIds: List<String>) {
         val self = V1RelationMemo(name = "memos/${idOf(memoRemoteId)}")
         val body = V1SetRelations(
             relatedRemoteIds.map { V1Relation(memo = self, relatedMemo = V1RelationMemo(name = "memos/${idOf(it)}"), type = "REFERENCE") },
@@ -948,6 +965,11 @@ class MemosV1(
 
         /** Comments, reactions and relations of one memo are read up to this many. */
         private const val MAX_LISTED = 1000
+
+        private val RELATION_TYPES = listOf("REFERENCE", "COMMENT")
+
+        /** Links are read and written back as a whole: one change at a time. */
+        private val referencesMutex = Mutex()
 
         /** The reactions Memos offers when the server's own list can't be read. */
         val DEFAULT_REACTIONS = listOf("👍", "👎", "❤️", "🎉", "😄", "😕", "😢", "😡")

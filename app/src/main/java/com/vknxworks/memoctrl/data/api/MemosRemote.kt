@@ -129,8 +129,8 @@ interface MemosRemote {
     /** Links from and to a memo: references in both directions, and comments. */
     suspend fun listRelations(memoRemoteId: String): List<RemoteRelation> = unsupported()
 
-    /** Replaces the memos this memo refers to. Only the author of the memo (or an administrator) may. */
-    suspend fun setReferences(memoRemoteId: String, relatedRemoteIds: List<String>): Unit = unsupported()
+    /** Links this memo to another one, or takes that link away. Only the author of the memo (or an administrator) may. */
+    suspend fun changeReference(memoRemoteId: String, relatedRemoteId: String, on: Boolean): Unit = unsupported()
 
     suspend fun listViews(): List<SavedView> = unsupported()
     suspend fun createView(title: String, filter: String): SavedView = unsupported()

@@ -9,6 +9,7 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 Checked before this release was published, with test builds shrunk like the released ones that can't use the network, one made-up memo, and without a crash. **On a Samsung Galaxy S9:** updating from 0.16.8 with the app lock on, where the PIN and the memo stayed. **On that phone and on an Android emulator, with MemoCtrl ended by Android while the file page was open:** the settings were saved whole; and when they couldn't be read, no new file was left and an earlier one stayed as it was. **Only on the emulator:** saving over an earlier, longer file, which was replaced whole. **Only in automatic tests:** a file that couldn't be written to its end. **Not tried again,** because nothing in them changed: turning the lock off and on, the fingerprint, syncing, languages, large text and the light theme. **Not tried:** a real Memos server. **Known:** at the largest text size, three long texts in the settings end in dots.
 
 ### Fixed
+- Linking a memo to another one, or removing a link, keeps the links that were made on another device after the memo was opened. Before, those were removed. When the list of links can't be read whole, nothing is changed.
 - When your settings can't be read, exporting them leaves no empty file behind, also when Android closed MemoCtrl while you chose the file.
 - A settings file that couldn't be written to its end is deleted, not left half.
 

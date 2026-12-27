@@ -203,7 +203,7 @@ fun MemoSocial(memoRemoteId: String, visibility: MemoVisibility, archived: Boole
                     text = r.relatedSnippet.ifBlank { stringResource(R.string.memo) },
                     onClick = { open(r.related) },
                     onRemove = if (!mayLink) null else {
-                        { change { remote.setReferences(memoRemoteId, outgoing.filter { it !== r }.map { it.related }) } }
+                        { change { remote.changeReference(memoRemoteId, r.related, on = false) } }
                     },
                 )
             }
@@ -273,7 +273,7 @@ fun MemoSocial(memoRemoteId: String, visibility: MemoVisibility, archived: Boole
         val linked = loaded.relations.filter { !it.comment && sameMemo(it.memo, memoRemoteId) }.map { it.related }
         LinkPicker(exclude = linked + memoRemoteId, onDismiss = { linking = false }) { picked ->
             linking = false
-            change { remote.setReferences(memoRemoteId, linked + picked) }
+            change { remote.changeReference(memoRemoteId, picked, on = true) }
         }
     }
 }
