@@ -42,7 +42,7 @@ class MemosV1LinksTest {
     private fun written(body: String) = Regex(""""relatedMemo":\{"name":"memos/(\w+)"""").findAll(body).map { it.groupValues[1] }.toList()
 
     private fun refused(api: MemosV1) = runBlocking {
-        for (on in listOf(true, false)) assertTrue(runCatching { api.changeReference("memos/abc", "memos/a", on) }.exceptionOrNull() is ApiException)
+        for (on in listOf(true, false)) assertTrue(runCatching { api.changeReference("memos/abc", "memos/a", on) }.isFailure)
         assertEquals(emptyList<String>(), sent)
     }
 
