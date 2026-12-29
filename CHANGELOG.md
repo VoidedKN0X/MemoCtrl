@@ -6,6 +6,8 @@ To publish a new version: bump `versionCode` and `versionName` in `app/build.gra
 
 ## v0.16.10 (2026-12-29)
 
+Checked before this release was published, on a Samsung Galaxy S9 with test builds shrunk like the released ones, made-up memos, a stand-in for a Memos server on a computer, and without a crash. **Update:** from 0.16.9 with the app lock on; the PIN and the memo stayed, and a wrong PIN was refused. **Questions:** the place of a memo, a new saved view, a tag's new name, the map and the missing microphone access, upright and on its side, with ordinary and the largest text; most of them also with large text in between. With ordinary text and the phone upright, those that 0.16.9 was compared for look the same. "Forgot PIN?" with the largest text in German and English could be read to its last letter, upright and on its side. A place typed in stayed when the phone was turned. **With the server:** signing in, a memo posted, a view saved, and one that the server refused, with its reason in the question. **The privacy text** was seen to its last word in English, Dutch, French and German with the largest text. **Not tried again,** because nothing in them changed: turning the lock off and on, the fingerprint and the light theme. **Not tried:** a real Memos server, and the question about a sign-in that got lost. **Known:** with the largest text, the buttons under a memo's place are behind the keyboard until you close it, as in 0.16.9; and a few long texts in the settings end in dots.
+
 ### Changed
 - The privacy text in Settings names everything MemoCtrl connects to: your own Memos server and, only when you turn them on, OpenStreetMap for the map and other websites for their pictures.
 
