@@ -48,6 +48,7 @@ Part of the [Ctrl series](#the-ctrl-series) by VKNXWorks.
 - **Client certificates** (mutual TLS) for servers behind a proxy that asks for one
 - **Sign in with your password** (MemoCtrl makes its own access token and never keeps the password) or an access token
 - **Several servers and accounts**
+- **Short vibrations** when you switch tabs, flip a switch or type your PIN; a firmer one after a wrong PIN. They are Android's own touch feedback, which has its setting in Android
 - **English, Dutch, French and German**, following your phone's language
 
 ## Requirements
@@ -191,8 +192,6 @@ Or open the folder in Android Studio and press **Run** with your phone connected
 ## Support the project
 
 MemoCtrl is free and open source. If it's useful to you, tap **Support MemoCtrl** under **About** on the You page (tap your profile picture) to sponsor development on [GitHub Sponsors](https://github.com/sponsors/VoidedKN0X). Found a problem or have an idea? Tap **Report a bug** in the same section, or [open an issue](https://github.com/VoidedKN0X/MemoCtrl/issues/new/choose) and pick the bug report or feature request form. Starring the repo helps too.
-
-Found a security problem? Please don't open a public issue; see [SECURITY.md](SECURITY.md).
 
 ## The Ctrl series
 
