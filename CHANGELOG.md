@@ -4,6 +4,15 @@ What changed in each MemoCtrl release. Every release on the [Releases page](http
 
 To publish a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`, add a section here, and push to `main`. Pushes without a version bump only build; they don't make a release.
 
+## v0.16.10 (2026-12-29)
+
+### Changed
+- The privacy text in Settings names everything MemoCtrl connects to: your own Memos server and, only when you turn them on, OpenStreetMap for the map and other websites for their pictures.
+
+### Fixed
+- With large text or the phone on its side, a question's title and words scroll together, so the end can be reached.
+- A question's buttons go under each other when they don't fit beside each other.
+
 ## v0.16.9 (2026-12-27)
 
 Checked before this release was published, with test builds shrunk like the released ones, made-up memos, and without a crash. For the links, a stand-in on a computer took the place of a Memos server. **On a Samsung Galaxy S9:** updating from 0.16.8 with the app lock on, where the PIN and the memo stayed. A link to another memo was added and one was removed while a third had been made elsewhere: 0.16.8 removed that one, 0.16.9 kept it; when the list of links was refused, missing or partly unreadable, nothing was changed and a message came. **On that phone and on an Android emulator, with MemoCtrl ended by Android while the file page was open:** the settings were saved whole; and when they couldn't be read, no new file was left and an earlier one stayed as it was. **Only on the emulator:** saving over an earlier, longer file, which was replaced whole. **Only in automatic tests:** a file that couldn't be written to its end. **Not tried again,** because nothing in them changed: turning the lock off and on, the fingerprint, languages, large text and the light theme. **Not tried:** a real Memos server. **Known:** a link to a memo that you may no longer read isn't in the server's list, so it goes when you change that memo's links; and at the largest text size, three long texts in the settings end in dots.
