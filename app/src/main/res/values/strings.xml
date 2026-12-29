@@ -124,7 +124,7 @@
     <string name="dynamic_colour">Use wallpaper colours</string>
     <string name="dynamic_colour_subtitle">Replaces the default colours with ones from your wallpaper</string>
     <string name="group_privacy">Privacy and security</string>
-    <string name="privacy_footer">MemoCtrl has no analytics or tracking. It only talks to your own Memos server.</string>
+    <string name="privacy_footer">MemoCtrl has no analytics or tracking. It only talks to your own Memos server, and, only when you turn them on, to OpenStreetMap for the map and to other websites for their pictures.</string>
     <string name="lock_app">App lock</string>
     <string name="lock_app_subtitle">Ask for an app PIN (and optionally your fingerprint) when opening MemoCtrl. While locked, your server login stays encrypted with the PIN, and the recent-apps screen hides your memos.</string>
     <string name="lock_change_pin">Change app PIN</string>

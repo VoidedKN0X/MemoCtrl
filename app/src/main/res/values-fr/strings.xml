@@ -111,7 +111,7 @@
     <string name="dynamic_colour">Couleurs du fond d\'écran</string>
     <string name="dynamic_colour_subtitle">Remplace les couleurs par défaut par celles de votre fond d\'écran</string>
     <string name="group_privacy">Confidentialité et sécurité</string>
-    <string name="privacy_footer">MemoCtrl n\'a ni statistiques ni pistage. Il ne communique qu\'avec votre propre serveur Memos.</string>
+    <string name="privacy_footer">MemoCtrl n\'a ni statistiques ni pistage. Il ne communique qu\'avec votre propre serveur Memos et, seulement si vous les activez, avec OpenStreetMap pour la carte et avec d\'autres sites web pour leurs images.</string>
     <string name="lock_app">Verrouillage de l\'appli</string>
     <string name="lock_app_subtitle">Demander un code PIN d\'appli (et éventuellement votre empreinte) à l\'ouverture de MemoCtrl. Tant que l\'appli est verrouillée, votre connexion au serveur reste chiffrée avec le code PIN et l\'écran des applis récentes masque vos mémos.</string>
     <string name="lock_change_pin">Modifier le code PIN d\'appli</string>

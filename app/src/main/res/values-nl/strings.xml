@@ -111,7 +111,7 @@
     <string name="dynamic_colour">Kleuren van de achtergrond gebruiken</string>
     <string name="dynamic_colour_subtitle">Vervangt de standaardkleuren door kleuren uit je achtergrond</string>
     <string name="group_privacy">Privacy en beveiliging</string>
-    <string name="privacy_footer">MemoCtrl heeft geen analytics of tracking. De app praat alleen met je eigen Memos-server.</string>
+    <string name="privacy_footer">MemoCtrl heeft geen analytics of tracking. De app praat alleen met je eigen Memos-server, en, alleen als je ze aanzet, met OpenStreetMap voor de kaart en met andere websites voor hun afbeeldingen.</string>
     <string name="lock_app">App-vergrendeling</string>
     <string name="lock_app_subtitle">Vraag een app-pincode (en eventueel je vingerafdruk) bij het openen van MemoCtrl. Zolang de app vergrendeld is, blijft je serverlogin versleuteld met de pincode en verbergt het scherm met recente apps je memo\'s.</string>
     <string name="lock_change_pin">Pincode van de app wijzigen</string>

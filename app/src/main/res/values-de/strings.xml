@@ -111,7 +111,7 @@
     <string name="dynamic_colour">Hintergrundfarben verwenden</string>
     <string name="dynamic_colour_subtitle">Ersetzt die Standardfarben durch Farben deines Hintergrundbilds</string>
     <string name="group_privacy">Datenschutz und Sicherheit</string>
-    <string name="privacy_footer">MemoCtrl hat keine Analysen und kein Tracking. Die App spricht nur mit deinem eigenen Memos-Server.</string>
+    <string name="privacy_footer">MemoCtrl hat keine Analysen und kein Tracking. Die App spricht nur mit deinem eigenen Memos-Server und, nur wenn du sie einschaltest, mit OpenStreetMap für die Karte und mit anderen Websites für deren Bilder.</string>
     <string name="lock_app">App-Sperre</string>
     <string name="lock_app_subtitle">Beim Öffnen von MemoCtrl nach einer App-PIN (und optional deinem Fingerabdruck) fragen. Solange die App gesperrt ist, bleibt deine Server-Anmeldung mit der PIN verschlüsselt, und die Ansicht „Letzte Apps“ verbirgt deine Memos.</string>
     <string name="lock_change_pin">App-PIN ändern</string>
