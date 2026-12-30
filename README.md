@@ -149,7 +149,7 @@ While the lock, PIN or sign-in screen or a "can't be undone" confirmation is sho
 
 ## Privacy
 
-**Telemetry-free.** MemoCtrl has no analytics, crash reporting, usage stats or tracking of any kind, and no update check. It only talks to your own Memos server (and, only if you turn the map in Places on, to openstreetmap.org for map pictures). Your password is never stored; the app's access token is stored encrypted on the phone and is only sent to that server, never to another server a redirect points at.
+**Telemetry-free.** MemoCtrl has no analytics, crash reporting, usage stats or tracking of any kind, and no update check. It only talks to your own Memos servers, to openstreetmap.org for map pictures once you turn the map in Places on, and to the websites a memo's pictures come from once you allow pictures from other websites. Your password is never stored; the app's access token is stored encrypted on the phone and is only sent to that server, never to another server a redirect points at.
 
 **Google-free.** No Google Play services, Firebase or other Google libraries, and nothing ever goes to Google. Every build checks its dependencies for them, and release builds write nothing about you to the phone's log.
 
