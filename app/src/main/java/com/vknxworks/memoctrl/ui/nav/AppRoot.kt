@@ -45,8 +45,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +103,10 @@ fun AppRoot() {
     Surface(Modifier.fillMaxSize().pulseBackground(), color = androidx.compose.ui.graphics.Color.Transparent, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground) {
         val generation by c.db.generation.collectAsStateWithLifecycle()
         val problem by c.db.problem.collectAsStateWithLifecycle()
+        // How often the pages started over, also counted on when Android starts the app again.
+        var startedOver by rememberSaveable { mutableIntStateOf(0) }
+        var renewed by remember { mutableIntStateOf(c.sessions.renewed) }
+        active?.let { if (it.renewed != renewed) { renewed = it.renewed; startedOver++ } }
         when {
             c.sessions.unreadable.collectAsStateWithLifecycle().value -> AccountsUnreadableScreen()
             !ready -> LoadingView()
@@ -111,8 +117,9 @@ fun AppRoot() {
                 }
                 SignInScreen(onDone = {}, onCancel = null)
             }
-            // Signing in again makes a new session for the same account: the pages start over with it.
-            else -> key(active!!.account.key, active!!.loginLost, generation) {
+            // Signing in again makes a new session for the same account: the pages start over with it. A login found lost when
+            // Android starts the app again doesn't: a page behind Android's file window still writes its file.
+            else -> key(active!!.account.key, startedOver, generation) {
                 // A first sync for this account; later ones happen whenever the app comes back.
                 LaunchedEffect(Unit) { c.syncInBackground() }
                 MainScaffold()

@@ -2,6 +2,7 @@ package com.vknxworks.memoctrl.ui.tags
 
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.vknxworks.memoctrl.ui.components.textLines
 import com.vknxworks.memoctrl.ui.nav.TagsRoute
 import com.vknxworks.memoctrl.ui.nav.rememberTabListState
 import com.vknxworks.memoctrl.ui.theme.PulseRingHero
@@ -154,7 +155,7 @@ fun TagsScreen() {
                                         pluralStringResource(R.plurals.tag_count, count, count).uppercase(),
                                         style = CtrlType.MonoStrong,
                                         color = CtrlColors.Muted,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        maxLines = textLines(1), overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                             )

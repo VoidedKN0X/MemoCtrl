@@ -8,6 +8,7 @@ import com.vknxworks.memoctrl.data.api.ApiException
 import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.api.NoAnswerException
 import com.vknxworks.memoctrl.data.db.MemoDatabase
+import com.vknxworks.memoctrl.data.db.PendingDelete
 import com.vknxworks.memoctrl.data.files.FileStorage
 import com.vknxworks.memoctrl.data.model.MemoEntity
 import com.vknxworks.memoctrl.data.model.MemoLocation
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -309,11 +311,15 @@ class SyncingRepository(
 
         if (resources != null) {
             val keep = resources.mapTo(HashSet()) { it.identifier }
-            change {
+            val sent = change {
                 val out = getMemoResources(identifier, accountKey).filter { it.identifier !in keep }
+                val ids = out.mapNotNull { sentAs(it) }
+                ids.forEach { putPendingDelete(PendingDelete(it, sent = true), accountKey) }
                 out.forEach { deleteResource(it) }
                 takenOut(identifier, out)
+                ids
             }
+            if (sent.isNotEmpty()) enqueueDeletes()
             resources.forEach { db.attachResourceToMemo(it, identifier, accountKey) }
         }
 
@@ -381,8 +387,7 @@ class SyncingRepository(
     }
 
     /** Keeps a copy of a picked file on the phone and uploads it with its memo (or right away if it has none). */
-    suspend fun createResource(filename: String, type: MediaType?, contentUri: Uri, memoIdentifier: String? = null): ResourceEntity {
-        val id = UUID.randomUUID().toString()
+    suspend fun createResource(filename: String, type: MediaType?, contentUri: Uri, memoIdentifier: String? = null, id: String = UUID.randomUUID().toString()): ResourceEntity {
         val uri = files.saveFile(accountKey, contentUri, id + "_" + filename)
         val resource = ResourceEntity(
             identifier = id,
@@ -407,16 +412,19 @@ class SyncingRepository(
     }
 
     suspend fun deleteResource(identifier: String) {
-        val resource = db.getResourceById(identifier, accountKey) ?: return
+        var there: PendingDelete? = null
+        val resource = change {
+            getResourceById(identifier, accountKey)?.also { r ->
+                there = r.remoteId?.let { PendingDelete(it, sent = false) } ?: sentAs(r)?.let { PendingDelete(it, sent = true) }
+                there?.let { putPendingDelete(it, accountKey) }
+                deleteResource(r)
+            }
+        } ?: return
         val memoId = resource.memoId
-        val elsewhere = change {
-            deleteResource(resource)
-            resource.remoteId != null && isRemoteUsed(resource.remoteId, accountKey)
-        }
         if (!memoId.isNullOrBlank()) {
             changeFiles(memoId, resource)
         }
-        if (!elsewhere) resource.remoteId?.let { enqueueDeleteRemoteResource(it) }
+        if (there != null) enqueueDeletes()
         if (!memoId.isNullOrBlank()) enqueuePushMemo(memoId)
         refreshUnsyncedCount()
     }
@@ -473,6 +481,8 @@ class SyncingRepository(
 
     private suspend fun syncInternal() {
         refreshCurrentUser()
+        // (When that fails again it was said before, and the memos sync all the same.)
+        if (!deleteTakenOut()) pendingDetailedError = null
 
         // Both lists are asked for at the same time; the result is the same list in the same order.
         val remoteMemos = coroutineScope {
@@ -941,7 +951,8 @@ class SyncingRepository(
         for (r in db.getMemoResources(memo.identifier, accountKey)) {
             val rid = ensureUploadedResource(r, forMemo)?.remoteId
             if (rid != null) ids += rid
-            else if (r.remoteId == null) failed++
+            // (One that was taken out meanwhile isn't missing.)
+            else if (r.remoteId == null && db.getResourceById(r.identifier, accountKey) != null) failed++
         }
         return Uploaded(ids, failed)
     }
@@ -965,8 +976,15 @@ class SyncingRepository(
             )
         }
         val done = uploaded ?: return null
-        return db.recordResourceUpload(resource.identifier, accountKey, remoteResourceId(done), done.uri)
-            .also { db.clearPendingUpload(resource.identifier) }
+        val remoteId = remoteResourceId(done)
+        val kept = db.recordResourceUpload(resource.identifier, accountKey, remoteId, done.uri)
+        db.clearPendingUpload(resource.identifier)
+        // Taken out here while it was on its way.
+        if (kept == null && scope.isActive) {
+            change { putPendingDelete(PendingDelete(remoteId, sent = false), accountKey) }
+            deleteTakenOut()
+        }
+        return kept
     }
 
     /**
@@ -1095,6 +1113,7 @@ class SyncingRepository(
         val local = db.getResourceById(identifier, accountKey) ?: return true
         val ensured = ensureUploadedResource(local, null)
         if (ensured?.remoteId == null) {
+            if (db.getResourceById(identifier, accountKey) == null) return pendingDetailedError == null
             if (pendingDetailedError == null) pendingDetailedError = str(R.string.error_attachments_failed)
             return false
         }
@@ -1105,8 +1124,23 @@ class SyncingRepository(
 
     private fun enqueuePushResource(identifier: String) = enqueue(str(R.string.error_push_attachment)) { pushLocalResource(identifier) }
 
-    private fun enqueueDeleteRemoteResource(remoteId: String) =
-        enqueue(str(R.string.error_delete_attachment)) { tryRemote { gone { remote.deleteResource(remoteId) } } }
+    private fun enqueueDeletes() = enqueue(str(R.string.error_delete_attachment)) { deleteTakenOut() }
+
+    /**
+     * Deletes the attachments on the server that were taken out here, also ones that were sent without an answer. What the
+     * server couldn't be told now is tried again with the next sync. False when something is left.
+     */
+    private suspend fun deleteTakenOut(): Boolean {
+        var all = true
+        for (d in db.getPendingDeletes(accountKey)) {
+            val done = tryRemote {
+                val remoteId = if (d.sent) remote.findResource(d.id)?.let(::remoteResourceId) else d.id
+                if (remoteId != null && !db.batch { isRemoteUsed(remoteId, accountKey) }) gone { remote.deleteResource(remoteId) }
+            }
+            if (done) db.forgetDelete(d.id) else all = false
+        }
+        return all
+    }
 
     private fun enqueue(defaultError: String, block: suspend () -> Boolean) {
         if (isLocal) return
@@ -1168,8 +1202,8 @@ class SyncingRepository(
     private suspend fun removeGone(memo: MemoEntity): Boolean {
         if (memo.isDeleted || drafts == null) return deleteIfUnchanged(memo)
         return drafts.lock.withLock {
-            val settled = MissingMemos.keepDraft(memo, { drafts.read(memo.identifier) }, { drafts.clear(memo.identifier) }) {
-                createMemo(it.content, memo.visibility, emptyList(), location = it.location)
+            val settled = MissingMemos.keepDraft(memo, { drafts.read(memo.identifier) }, { drafts.clear(memo.identifier) }, ::filesOf) { draft, files ->
+                createMemo(draft.content, memo.visibility, files, location = draft.location)
             }
             settled && deleteIfUnchanged(memo)
         }
@@ -1179,6 +1213,9 @@ class SyncingRepository(
     suspend fun stillHere(resources: List<ResourceEntity>): List<ResourceEntity> = resources.mapNotNull { r ->
         db.getResourceById(r.identifier, accountKey) ?: r.copy(remoteId = null).takeIf { existingLocalFile(r) != null }
     }
+
+    /** The files with these ids that are on the phone. */
+    suspend fun filesOf(ids: List<String>): List<ResourceEntity> = ids.mapNotNull { db.getResourceById(it, accountKey) }
 
     private suspend fun permanentlyDeleteMemo(identifier: String) {
         change { deleteMemo(identifier, accountKey) }

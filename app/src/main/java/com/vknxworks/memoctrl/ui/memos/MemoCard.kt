@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
+import com.vknxworks.memoctrl.ui.components.textLines
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
 import com.vknxworks.memoctrl.ui.theme.CtrlShapes
 import com.vknxworks.memoctrl.ui.theme.CtrlType
@@ -185,10 +186,10 @@ fun MemoHeader(
     onMenu: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = if (onMenu == null) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(time.uppercase(), style = CtrlType.Mono.copy(letterSpacing = 0.06.em), color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(time.uppercase(), style = CtrlType.Mono.copy(letterSpacing = 0.06.em), color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
         if (author != null) {
             Spacer(Modifier.width(10.dp))
-            Text("@$author", style = CtrlType.Mono, color = CtrlColors.AccentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("@$author", style = CtrlType.Mono, color = CtrlColors.AccentText, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
         }
         if (pinned) {
             Spacer(Modifier.width(8.dp))
@@ -429,7 +430,7 @@ fun TagChips(content: String, modifier: Modifier = Modifier) {
                 "#$tag",
                 style = CtrlType.Mono.copy(fontWeight = FontWeight.Medium),
                 color = CtrlColors.AccentText,
-                maxLines = 1,
+                maxLines = textLines(1),
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .widthIn(max = 220.dp)

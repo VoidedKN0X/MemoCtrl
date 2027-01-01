@@ -30,8 +30,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val NAME = "memoctrl.db"
 
+/** [id]: the server's for an attachment, or the one it was [sent] with when no answer came: the server may have it. */
+class PendingDelete(val id: String, val sent: Boolean)
+
 /** Every table, what points to another one first. */
-private val ALL = listOf("pending_uploads", "pending_creates", "on_server", "resources", "memos")
+private val ALL = listOf("pending_uploads", "pending_creates", "pending_deletes", "on_server", "resources", "memos")
 
 /** The memos on this phone can't be read now; the first screen says so. */
 class MemosUnreadableException : java.io.IOException(str(R.string.memos_unreadable_title))
@@ -238,6 +241,15 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             )
             """.trimIndent(),
         )
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS pending_deletes (
+                id TEXT NOT NULL PRIMARY KEY,
+                account_key TEXT NOT NULL,
+                sent INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     // ---------- New memos and attachments sent without an answer ----------
@@ -257,6 +269,17 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
 
     suspend fun clearPendingUpload(resourceId: String) {
         io { delete("pending_uploads", "resource_id = ?", arrayOf(resourceId)) }
+    }
+
+    /** Attachments that were taken out here and that the server still has to delete. */
+    suspend fun getPendingDeletes(accountKey: String): List<PendingDelete> = io {
+        query("pending_deletes", arrayOf("id", "sent"), "account_key = ?", arrayOf(accountKey), null, null, null).use { c ->
+            buildList { while (c.moveToNext()) add(PendingDelete(c.getString(0), c.getInt(1) == 1)) }
+        }
+    }
+
+    suspend fun forgetDelete(id: String) {
+        io { delete("pending_deletes", "id = ?", arrayOf(id)) }
     }
 
     suspend fun getPendingCreates(accountKey: String): List<PendingCreate> = io {
@@ -362,6 +385,18 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
         /** An attachment has this file. More than one can: a memo's copy after a conflict has the same files. */
         fun isFileUsed(address: String): Boolean =
             sql.queryResources("local_uri = ? OR uri = ?", arrayOf(address, address)).isNotEmpty()
+
+        fun getResourceById(identifier: String, accountKey: String): ResourceEntity? =
+            sql.queryResources("identifier = ? AND account_key = ?", arrayOf(identifier, accountKey)).firstOrNull()
+
+        /** The id an attachment was sent with, when no answer came yet: the server may have it. */
+        fun sentAs(resource: ResourceEntity): String? = if (resource.remoteId != null) null
+            else sql.query("pending_uploads", arrayOf("id"), "resource_id = ?", arrayOf(resource.identifier), null, null, null).use { c -> if (c.moveToFirst()) c.getString(0) else null }
+
+        fun putPendingDelete(delete: PendingDelete, accountKey: String) {
+            val row = ContentValues().apply { put("id", delete.id); put("account_key", accountKey); put("sent", if (delete.sent) 1 else 0) }
+            sql.insertWithOnConflict("pending_deletes", null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        }
 
         /** An attachment on the phone is this one of the server's. */
         fun isRemoteUsed(remoteId: String, accountKey: String): Boolean =
@@ -660,6 +695,7 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
             try {
                 delete("resources", "account_key = ?", arrayOf(accountKey))
                 delete("memos", "account_key = ?", arrayOf(accountKey))
+                delete("pending_deletes", "account_key = ?", arrayOf(accountKey))
                 setTransactionSuccessful()
             } finally {
                 endTransaction()
@@ -742,10 +778,12 @@ class MemoDatabase private constructor(context: Context, private val onDamage: D
 
     /** Records that an attachment reached the server. Null when it was removed while uploading. */
     suspend fun recordResourceUpload(identifier: String, accountKey: String, remoteId: String, uri: String): ResourceEntity? {
-        val current = getResourceById(identifier, accountKey) ?: return null
-        val uploaded = current.copy(remoteId = remoteId, uri = uri, localUri = current.localUri ?: current.uri)
-        insertResource(uploaded)
-        return uploaded
+        // In one go: one that is taken out meanwhile doesn't come back.
+        return batch {
+            getResourceById(identifier, accountKey)?.let { current ->
+                current.copy(remoteId = remoteId, uri = uri, localUri = current.localUri ?: current.uri).also(::insertResource)
+            }
+        }
     }
 
     suspend fun deleteResource(identifier: String) {

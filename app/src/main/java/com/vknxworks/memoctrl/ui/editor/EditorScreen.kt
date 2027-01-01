@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import com.vknxworks.memoctrl.ui.components.CtrlAlertDialog
 import com.vknxworks.memoctrl.ui.components.CtrlBackBar
+import com.vknxworks.memoctrl.ui.components.keyboardOnItsSide
 import com.vknxworks.memoctrl.ui.components.topDivider
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
 import com.vknxworks.memoctrl.ui.theme.CtrlType
@@ -118,6 +121,7 @@ import com.vknxworks.memoctrl.ui.nav.EditorRoute
 import com.vknxworks.memoctrl.ui.nav.LocalNavigator
 import com.vknxworks.memoctrl.ui.theme.Gutter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,6 +148,9 @@ class EditorModel : ViewModel() {
     var loaded = false
     var baseline: MemoEntity? = null
     var cameraUri: Uri? = null
+
+    /** The id of a recording that is being added while the editor closes, for the draft. */
+    var coming: String? = null
 
     /** The memo was deleted while it was being edited, and what was typed became a new one: to be said once. */
     var savedAsNew by mutableStateOf(false)
@@ -206,7 +213,7 @@ class EditorModel : ViewModel() {
     }
 
     /** Copies a picked file into the app and links it to the memo. */
-    suspend fun upload(context: Context, repo: SyncingRepository, uri: Uri, memoId: String?) = autosaveMutex.withLock {
+    suspend fun upload(context: Context, repo: SyncingRepository, uri: Uri, memoId: String?, id: String = UUID.randomUUID().toString()) = autosaveMutex.withLock {
         val resolver = context.contentResolver
         val mime = resolver.getType(uri)
         val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
@@ -216,11 +223,11 @@ class EditorModel : ViewModel() {
             }
         }.getOrNull() ?: ("attachment_${UUID.randomUUID().toString().take(8)}" + (ext?.let { ".$it" } ?: ""))
         val resource = withContext(kotlinx.coroutines.Dispatchers.IO) {
-            repo.createResource(name, mime?.toMediaTypeOrNull(), uri, memoId ?: autosaveId)
+            repo.createResource(name, mime?.toMediaTypeOrNull(), uri, memoId ?: autosaveId, id)
         }
         // Known here: taken out again before saving, it doesn't come back as one from another device.
         seen = seen?.let { it.copy(files = it.files + resource.identifier) }
-        resources.add(resource)
+        if (resources.none { it.identifier == id }) resources.add(resource)
     }
 }
 
@@ -262,6 +269,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     var showLocation by remember { mutableStateOf(false) }
     var showVisibility by remember { mutableStateOf(false) }
     var showVoice by remember { mutableStateOf(false) }
+    val voice = remember { Voice() }
     var showTags by remember { mutableStateOf(false) }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }
     val isEdit = memoId != null
@@ -388,22 +396,56 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
         close()
     }
 
+    /** What is kept aside, with the files that were added here. */
+    fun draft(): Draft {
+        val before = model.baseline?.resources.orEmpty().mapTo(HashSet()) { it.identifier }
+        val files = (model.resources.map { it.identifier } + listOfNotNull(model.coming)).distinct() - before
+        return Draft(text.text, location, model.seen?.mark.takeIf { memoId != null }, files)
+    }
+
+    /** The editor closes while something is recorded, or was and isn't attached yet: it is attached. */
+    fun keepVoice() {
+        val uri = voice.take(context) ?: return
+        val id = UUID.randomUUID().toString()
+        model.coming = id
+        val earlier = c.arriving
+        val job = c.appScope.launch(Dispatchers.Main) {
+            try {
+                model.upload(context, repo, uri, memoId, id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                toast(context.getString(R.string.editor_add_file_failed, e.friendlyMessage()))
+            } finally {
+                model.coming = null
+            }
+            earlier?.join()
+        }
+        c.arriving = job
+        // (By itself: sending it may wait for a sync.)
+        if (autosave) c.appScope.launch(Dispatchers.Main) {
+            job.join()
+            runCatching { model.flushAutosave(repo, text.text, visibility, location) }
+        }
+    }
+
+    /** The lock comes on, or another editor opens on top: nothing of this one is lost. */
+    fun keepAll() {
+        keepVoice()
+        if (autosave || !hasChanges() && model.coming == null) return
+        if (memoId != null) c.keepEdit(repo, memoId, draft(), visibility, model.resources.toList()) else c.keepDraft(accountKey, draft())
+    }
+
     fun keepDraft() {
-        c.keepDraft(accountKey, Draft(text.text, location))
+        c.keepDraft(accountKey, draft())
         close()
     }
 
     // The app lock closes the editor; keep what was typed so it's there after unlocking.
     // (Autosave already wrote it.)
-    val latestText by rememberUpdatedState(text)
-    val latestLocation by rememberUpdatedState(location)
+    val keep by rememberUpdatedState(::keepAll)
     DisposableEffect(Unit) {
-        val hook = {
-            if (!autosave && !exiting && hasChanges()) {
-                val draft = Draft(latestText.text, latestLocation, model.seen?.mark.takeIf { memoId != null })
-                if (memoId != null) c.keepEdit(repo, memoId, draft, visibility) else c.keepDraft(accountKey, draft)
-            }
-        }
+        val hook = { if (!exiting && initialized) keep() }
         AppLock.saveBeforeLock = hook
         onDispose { if (AppLock.saveBeforeLock === hook) AppLock.saveBeforeLock = null }
     }
@@ -453,6 +495,8 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     // ---------- Loading ----------
 
     LaunchedEffect(Unit) {
+        // Only an editor that starts anew: one that is turned still has its files, and the draft may be older.
+        val fresh = !model.loaded
         tags = runCatching { repo.listTags() }.getOrDefault(emptyList())
         if (restored && editDraftKey != null) {
             // Back after unlocking, with the text as it was: the copy kept for when that fails isn't needed.
@@ -464,7 +508,9 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                 model.loaded = true
                 model.autosaveId = null
                 model.baseline = null
+                val left = (repo.stillHere(model.resources.toList()) + repo.filesOf(unsaved.files)).distinctBy { it.identifier }
                 model.resources.clear()
+                model.resources.addAll(left)
             }
         }
         if (!model.loaded || !restored) {
@@ -489,7 +535,9 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                         // Changes kept when the app lock closed this editor last time.
                         if (editDraftKey != null) {
                             val kept = c.settings.draft(editDraftKey)
-                            if (kept.content.isNotEmpty()) {
+                            if (kept.content.isNotEmpty() || kept.files.isNotEmpty()) {
+                                // Files added then are still unsaved: "Discard" takes them out again.
+                                model.baseline = row.copy(resources = row.resources.filter { it.identifier !in kept.files })
                                 text = TextFieldValue(kept.content, TextRange(kept.content.length))
                                 location = kept.location
                                 kept.from?.let { from -> model.seen = model.seen?.copy(mark = from) }
@@ -507,10 +555,14 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                     }
                 }
                 initialText != null && !restored -> text = TextFieldValue(initialText, TextRange(initialText.length))
-                usesDraft && !restored -> {
+                usesDraft -> {
+                    c.arriving?.join()
                     val draft = c.settings.draft(accountKey)
-                    text = TextFieldValue(draft.content, TextRange(draft.content.length))
-                    location = draft.location
+                    if (!restored) {
+                        text = TextFieldValue(draft.content, TextRange(draft.content.length))
+                        location = draft.location
+                    }
+                    if (fresh) model.resources.addAll(repo.filesOf(draft.files).filter { it.memoId.isNullOrBlank() })
                 }
             }
         }
@@ -539,7 +591,7 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
                 if (autosave && dirty) {
                     c.appScope.launch { runCatching { model.flushAutosave(repo, text.text, visibility, location) } }
                 } else if (!autosave && usesDraft) {
-                    c.keepDraft(accountKey, Draft(text.text, location))
+                    c.keepDraft(accountKey, draft())
                 }
             }
         }
@@ -551,9 +603,10 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
     // too when another editor opens on top (a share), in case this one doesn't come back.
     DisposableEffect(Unit) {
         onDispose {
-            if (!autosave && initialized && !exiting) {
-                if (usesDraft) c.keepDraft(accountKey, Draft(text.text, location))
-                else if (memoId != null && hasChanges()) c.keepEdit(repo, memoId, Draft(text.text, location, model.seen?.mark), visibility)
+            if (initialized && !exiting) {
+                keepVoice()
+                // (Also when nothing is left of it: then the draft goes.)
+                if (usesDraft && !autosave) c.keepDraft(accountKey, draft()) else if (memoId != null) keep()
             }
         }
     }
@@ -562,8 +615,11 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
 
     val canSubmit = initialized && !busy && (text.text.isNotBlank() || model.resources.isNotEmpty())
 
+    // There the bar and the two rows of buttons would leave no room for the text; they are back once the keyboard is closed.
+    val onlyText = keyboardOnItsSide()
+
     Column(Modifier.fillMaxSize().imePadding()) {
-        CtrlBackBar(
+        if (onlyText) Spacer(Modifier.statusBarsPadding()) else CtrlBackBar(
             stringResource(if (isEdit) R.string.editor_edit_title else R.string.new_memo),
             onBack = ::exit,
             backIcon = Icons.Outlined.Close,
@@ -633,65 +689,67 @@ fun EditorScreen(memoId: String?, fromShare: Boolean, initialText: String?, mode
             }
         }
 
-        HorizontalDivider(color = CtrlColors.Divider)
-        // Formatting
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FormatText(stringResource(R.string.format_h1)) { text = applyFormat(text, MarkdownFormat.H1) }
-            FormatText(stringResource(R.string.format_h2)) { text = applyFormat(text, MarkdownFormat.H2) }
-            FormatText(stringResource(R.string.format_h3)) { text = applyFormat(text, MarkdownFormat.H3) }
-            ToolButton(Icons.Outlined.FormatBold, stringResource(R.string.format_bold)) { text = applyFormat(text, MarkdownFormat.BOLD) }
-            ToolButton(Icons.Outlined.FormatItalic, stringResource(R.string.format_italic)) { text = applyFormat(text, MarkdownFormat.ITALIC) }
-            ToolButton(Icons.Outlined.FormatStrikethrough, stringResource(R.string.format_strikethrough)) { text = applyFormat(text, MarkdownFormat.STRIKETHROUGH) }
-            ToolButton(Icons.Outlined.Code, stringResource(R.string.format_code)) { text = applyFormat(text, MarkdownFormat.CODE) }
-            ToolButton(Icons.Outlined.FormatQuote, stringResource(R.string.format_quote)) { text = applyFormat(text, MarkdownFormat.QUOTE) }
-            ToolButton(Icons.AutoMirrored.Outlined.FormatListBulleted, stringResource(R.string.format_bullets)) { text = applyFormat(text, MarkdownFormat.BULLET) }
-            ToolButton(Icons.Outlined.FormatListNumbered, stringResource(R.string.format_numbers)) { text = applyFormat(text, MarkdownFormat.NUMBERED) }
-        }
-        // Content
-        Row(
-            Modifier.fillMaxWidth().background(CtrlColors.Surface).topDivider(CtrlColors.Outline).padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    ToolButton(Icons.Outlined.Tag, stringResource(R.string.editor_tag)) {
-                        if (tags.isEmpty()) text = replaceSelection(text, "#") else showTags = true
-                    }
-                    CtrlDropdownMenu(expanded = showTags, onDismissRequest = { showTags = false }) {
-                        CtrlDropdownMenuItem(stringResource(R.string.editor_new_tag), onClick = {
-                            showTags = false
-                            text = replaceSelection(text, "#")
-                        })
-                        tags.forEach { t ->
-                            CtrlDropdownMenuItem("#$t", onClick = {
+        if (!onlyText) {
+            HorizontalDivider(color = CtrlColors.Divider)
+            // Formatting
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FormatText(stringResource(R.string.format_h1)) { text = applyFormat(text, MarkdownFormat.H1) }
+                FormatText(stringResource(R.string.format_h2)) { text = applyFormat(text, MarkdownFormat.H2) }
+                FormatText(stringResource(R.string.format_h3)) { text = applyFormat(text, MarkdownFormat.H3) }
+                ToolButton(Icons.Outlined.FormatBold, stringResource(R.string.format_bold)) { text = applyFormat(text, MarkdownFormat.BOLD) }
+                ToolButton(Icons.Outlined.FormatItalic, stringResource(R.string.format_italic)) { text = applyFormat(text, MarkdownFormat.ITALIC) }
+                ToolButton(Icons.Outlined.FormatStrikethrough, stringResource(R.string.format_strikethrough)) { text = applyFormat(text, MarkdownFormat.STRIKETHROUGH) }
+                ToolButton(Icons.Outlined.Code, stringResource(R.string.format_code)) { text = applyFormat(text, MarkdownFormat.CODE) }
+                ToolButton(Icons.Outlined.FormatQuote, stringResource(R.string.format_quote)) { text = applyFormat(text, MarkdownFormat.QUOTE) }
+                ToolButton(Icons.AutoMirrored.Outlined.FormatListBulleted, stringResource(R.string.format_bullets)) { text = applyFormat(text, MarkdownFormat.BULLET) }
+                ToolButton(Icons.Outlined.FormatListNumbered, stringResource(R.string.format_numbers)) { text = applyFormat(text, MarkdownFormat.NUMBERED) }
+            }
+            // Content
+            Row(
+                Modifier.fillMaxWidth().background(CtrlColors.Surface).topDivider(CtrlColors.Outline).padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        ToolButton(Icons.Outlined.Tag, stringResource(R.string.editor_tag)) {
+                            if (tags.isEmpty()) text = replaceSelection(text, "#") else showTags = true
+                        }
+                        CtrlDropdownMenu(expanded = showTags, onDismissRequest = { showTags = false }) {
+                            CtrlDropdownMenuItem(stringResource(R.string.editor_new_tag), onClick = {
                                 showTags = false
-                                text = replaceSelection(text, "#$t ")
+                                text = replaceSelection(text, "#")
                             })
+                            tags.forEach { t ->
+                                CtrlDropdownMenuItem("#$t", onClick = {
+                                    showTags = false
+                                    text = replaceSelection(text, "#$t ")
+                                })
+                            }
                         }
                     }
+                    ToolButton(Icons.Outlined.CheckBox, stringResource(R.string.editor_task)) { text = toggleTask(text) }
+                    ToolButton(Icons.Outlined.Image, stringResource(R.string.editor_add_pictures)) {
+                        AppLock.expectReturn()
+                        pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    ToolButton(Icons.Outlined.PhotoCamera, stringResource(R.string.editor_take_photo)) { launchCamera() }
+                    ToolButton(Icons.Outlined.Attachment, stringResource(R.string.editor_attach_file)) {
+                        AppLock.expectReturn()
+                        pickFile.launch(arrayOf("*/*"))
+                    }
+                    ToolButton(Icons.Outlined.Mic, stringResource(R.string.editor_voice)) { showVoice = true }
+                    if (s.remote.supportsLocation) ToolButton(Icons.Outlined.LocationOn, stringResource(R.string.editor_location)) { showLocation = true }
                 }
-                ToolButton(Icons.Outlined.CheckBox, stringResource(R.string.editor_task)) { text = toggleTask(text) }
-                ToolButton(Icons.Outlined.Image, stringResource(R.string.editor_add_pictures)) {
-                    AppLock.expectReturn()
-                    pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                // Who can see a memo only means something on a server.
+                if (!s.account.isLocal) TextButton(onClick = { showVisibility = true }, shape = RoundedCornerShape(14.dp)) {
+                    Icon(visibility.icon, null, Modifier.size(18.dp), tint = CtrlColors.AccentText)
+                    Text(visibility.label.uppercase(), style = CtrlType.MonoStrong, color = CtrlColors.AccentText, modifier = Modifier.padding(start = 6.dp))
                 }
-                ToolButton(Icons.Outlined.PhotoCamera, stringResource(R.string.editor_take_photo)) { launchCamera() }
-                ToolButton(Icons.Outlined.Attachment, stringResource(R.string.editor_attach_file)) {
-                    AppLock.expectReturn()
-                    pickFile.launch(arrayOf("*/*"))
-                }
-                ToolButton(Icons.Outlined.Mic, stringResource(R.string.editor_voice)) { showVoice = true }
-                if (s.remote.supportsLocation) ToolButton(Icons.Outlined.LocationOn, stringResource(R.string.editor_location)) { showLocation = true }
-            }
-            // Who can see a memo only means something on a server.
-            if (!s.account.isLocal) TextButton(onClick = { showVisibility = true }, shape = RoundedCornerShape(14.dp)) {
-                Icon(visibility.icon, null, Modifier.size(18.dp), tint = CtrlColors.AccentText)
-                Text(visibility.label.uppercase(), style = CtrlType.MonoStrong, color = CtrlColors.AccentText, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }
 
-    if (showVoice) VoiceRecorderDialog(onDismiss = { showVoice = false }) { uri -> uploadAll(listOf(uri)) }
+    if (showVoice) VoiceRecorderDialog(voice, onDismiss = { showVoice = false }) { uri -> uploadAll(listOf(uri)) }
 
     if (showVisibility) {
         val options = buildList {

@@ -1,6 +1,16 @@
 package com.vknxworks.memoctrl.ui.components
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.vknxworks.memoctrl.ui.theme.PulseColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +79,12 @@ fun ScreenTopBar(
     CtrlBackBar(title, showBack = showBack, actions = actions)
 }
 
+/** The keyboard is open on a phone on its side: there is room for a page's title or for the search field under it, not for both. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun keyboardOnItsSide(): Boolean =
+    WindowInsets.isImeVisible && with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() < 480.dp }
+
 /**
  * Top of the main tabs: the MEMO/CTRL wordmark with your profile picture at the end, and the
  * tab's name in big type underneath.
@@ -82,6 +98,7 @@ fun TabTitle(
     label: String? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
+    if (keyboardOnItsSide()) return Spacer(Modifier.statusBarsPadding())
     Column(modifier.fillMaxWidth()) {
         CtrlTopBar(padded = padded, showProfile = showProfile, actions = trailing)
         CtrlHeading(title, label = label)
@@ -107,6 +124,10 @@ fun ProfileButton() {
         CtrlAvatar(initials, onClick = { nav.navigate(YouRoute) }, contentDescription = stringResource(R.string.you_title), connected = connected)
     }
 }
+
+/** How many lines a name or detail may take: two more with large text, where each line holds only a few words. */
+@Composable
+internal fun textLines(normal: Int): Int = if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) normal + 2 else normal
 
 // ---------- Grouped lists (settings, profile, admin) ----------
 
@@ -145,7 +166,8 @@ fun GroupRow(
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    subtitleMaxLines: Int = 3,
+    subtitleMaxLines: Int = 10,
+    titleMaxLines: Int = 6,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -170,7 +192,7 @@ fun GroupRow(
             Spacer(Modifier.width(14.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = titleColor, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
@@ -200,7 +222,7 @@ fun GroupSwitch(
     onChange: (Boolean) -> Unit,
 ) {
     // The whole row toggles; the switch itself is the accessible Role.Switch control.
-    GroupRow(title, subtitle, icon, onClick = if (enabled) ({ onChange(!checked) }) else null, subtitleMaxLines = Int.MAX_VALUE) {
+    GroupRow(title, subtitle, icon, onClick = if (enabled) ({ onChange(!checked) }) else null, subtitleMaxLines = Int.MAX_VALUE, titleMaxLines = Int.MAX_VALUE) {
         CtrlSwitch(checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
@@ -232,6 +254,7 @@ fun <T> ChoiceSheet(
     onPick: (T) -> Unit,
 ) {
     ModalBottomSheet(
+        modifier = panelTop(),
         onDismissRequest = onDismiss,
         containerColor = CtrlColors.Surface,
         shape = CtrlSheetShape,
@@ -302,7 +325,7 @@ fun RoundAction(
             label,
             style = MaterialTheme.typography.labelMedium,
             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            maxLines = textLines(1), overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -318,3 +341,10 @@ fun MetaRow(parts: List<String>, modifier: Modifier = Modifier, color: Color = M
         visible.forEach { Text(it, style = MaterialTheme.typography.labelLarge, color = color) }
     }
 }
+
+/**
+ * The room above a panel. Without it, a panel pads its own top by how near it is to the edge, which changes its height,
+ * which moves it again: one that is almost as tall as the screen never came to rest, and didn't react to taps any more.
+ */
+@Composable
+fun panelTop(): Modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))

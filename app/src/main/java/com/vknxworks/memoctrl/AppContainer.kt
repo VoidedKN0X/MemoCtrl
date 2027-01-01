@@ -8,6 +8,7 @@ import com.vknxworks.memoctrl.data.auth.SyncCheck
 import com.vknxworks.memoctrl.data.db.MemoDatabase
 import com.vknxworks.memoctrl.data.files.FileStorage
 import com.vknxworks.memoctrl.data.lock.LockVault
+import com.vknxworks.memoctrl.data.lock.SealNow
 import com.vknxworks.memoctrl.data.net.CleartextPolicy
 import com.vknxworks.memoctrl.data.net.ClientCertificate
 import com.vknxworks.memoctrl.data.net.RedirectGuard
@@ -26,12 +27,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+
+/** How long a closing editor waits for a recording to be copied into the app. */
+private const val ARRIVING_MS = 20_000L
 
 /** Something another app or a shortcut asked the app to open. */
 sealed interface PendingAction {
@@ -88,7 +93,10 @@ class AppContainer(val context: Context) {
 
     /** The app lock's PIN, fingerprint key and the key that encrypts server logins while locked. */
     val vault = LockVault(context, "memoctrl").also { settings.vault = it }
-    val sessions = SessionManager(context, { http }, db, files, settings, vault, appScope)
+
+    /** Whether a login or a draft that is saved now is sealed with the lock. Not while the lock is being turned off. */
+    private val sealNow = SealNow { vault.enabled }.also { settings.sealNow = { it() } }
+    val sessions = SessionManager(context, { http }, db, files, settings, vault, { sealNow() }, appScope)
 
     /** The server's event stream while the app is open, so changes made elsewhere show up right away. */
     val live = com.vknxworks.memoctrl.data.sync.LiveUpdates(
@@ -112,7 +120,7 @@ class AppContainer(val context: Context) {
     /** Turns the app lock off (after the PIN was confirmed): logins go back to Keystore-only encryption. */
     suspend fun disableLock(): Unit = withContext(NonCancellable) {
         // Still on: sealed again at once. What can't be saved now either is sealed at a next save.
-        vault.turnOff(sealAgain = {
+        sealNow.turnOff(vault, sealAgain = {
             runCatching { settings.update { it.copy(appLock = true) } }
             runCatching { sessions.sealTokens() }
             runCatching { settings.sealDrafts() }
@@ -163,28 +171,47 @@ class AppContainer(val context: Context) {
         sessions.reopen()
     }
 
-    /** Keeps a draft. It is encrypted right here, because the app lock may wipe its key right after. */
+    /** Keeps a draft. It is encrypted right here too, because the app lock may wipe its key right after. */
     fun keepDraft(key: String, draft: com.vknxworks.memoctrl.data.settings.Draft) {
         val text = settings.draftText(draft)
         appScope.launch { settings.storeDraft(key, text) }
     }
 
+    /** A recording that is being added to a memo whose editor closed. */
+    @Volatile
+    var arriving: kotlinx.coroutines.Job? = null
+
     /** The memo and text that last became a new memo in [keepEdit]: a closing editor asks more than once. */
     private var keptAsNew: Pair<String, String>? = null
 
     /** Keeps changes to the memo [memoId], or makes a new memo of them when a sync removed that one meanwhile. */
-    fun keepEdit(repo: SyncingRepository, memoId: String, draft: com.vknxworks.memoctrl.data.settings.Draft, visibility: com.vknxworks.memoctrl.data.model.MemoVisibility) {
+    fun keepEdit(
+        repo: SyncingRepository, memoId: String, draft: com.vknxworks.memoctrl.data.settings.Draft, visibility: com.vknxworks.memoctrl.data.model.MemoVisibility,
+        /** All the files the editor shows. */
+        files: List<com.vknxworks.memoctrl.data.model.ResourceEntity>,
+    ) {
         val text = settings.draftText(draft)
         appScope.launch {
             val drafts = settings.editDrafts(repo.accountKey)
             drafts.lock.withLock {
                 settings.storeDraft(com.vknxworks.memoctrl.data.settings.SettingsRepository.editDraft(repo.accountKey, memoId), text)
-                if (draft.content.isBlank()) return@withLock
+                if (draft.content.isBlank() && draft.files.isEmpty()) return@withLock
+                // Waited for with the draft stored and the lock held: a sync that removes the memo meanwhile waits too, and
+                // then finds the recording. Adding one needs neither this lock nor the sync's.
+                val late = arriving?.takeIf { job -> withTimeoutOrNull(ARRIVING_MS) { job.join() } == null }
                 runCatching {
                     if (repo.getMemo(memoId) != null) return@runCatching
-                    if (keptAsNew != memoId to draft.content) repo.createMemo(draft.content, visibility, emptyList(), location = draft.location)
+                    if (keptAsNew != memoId to draft.content) {
+                        val left = (repo.stillHere(files) + repo.filesOf(draft.files)).distinctBy { it.identifier }
+                        repo.createMemo(draft.content, visibility, left, location = draft.location)
+                    }
                     keptAsNew = memoId to draft.content
                     drafts.clear(memoId)
+                    // It took longer than that (a full or very slow phone): it becomes a memo of its own.
+                    if (late != null) appScope.launch {
+                        late.join()
+                        repo.filesOf(draft.files).filter { it.memoId.isNullOrBlank() }.takeIf { it.isNotEmpty() }?.let { repo.createMemo("", visibility, it) }
+                    }
                 }
             }
         }

@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -34,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +69,8 @@ import com.vknxworks.memoctrl.ui.components.CtrlSheetShape
 import com.vknxworks.memoctrl.ui.components.CtrlTextField
 import com.vknxworks.memoctrl.ui.components.Markdown
 import com.vknxworks.memoctrl.ui.components.friendlyMessage
+import com.vknxworks.memoctrl.ui.components.panelTop
+import com.vknxworks.memoctrl.ui.components.textLines
 import com.vknxworks.memoctrl.ui.nav.LocalNavigator
 import com.vknxworks.memoctrl.ui.nav.SharedMemoRoute
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
@@ -227,11 +232,11 @@ fun MemoSocial(memoRemoteId: String, visibility: MemoVisibility, archived: Boole
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Row {
-                    Text(relativeTime(comment.date.toEpochMilli()).uppercase(), style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(relativeTime(comment.date.toEpochMilli()).uppercase(), style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
                     val author = comment.creator?.name?.takeIf { it.isNotBlank() }
                     if (author != null) {
                         Spacer(Modifier.width(10.dp))
-                        Text("@$author", style = CtrlType.Mono, color = CtrlColors.AccentText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("@$author", style = CtrlType.Mono, color = CtrlColors.AccentText, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Markdown(comment.content, serverUrl = remote.host, textStyle = MaterialTheme.typography.bodyMedium)
@@ -306,7 +311,7 @@ private fun LinkRow(outgoing: Boolean, text: String, onClick: () -> Unit, onRemo
             tint = CtrlColors.AccentText,
         )
         Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = textLines(2), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (onRemove != null) {
             IconButton(onClick = onRemove) { Icon(Icons.Outlined.Close, stringResource(R.string.link_remove), Modifier.size(18.dp), tint = CtrlColors.Muted) }
         }
@@ -319,14 +324,14 @@ private fun LinkRow(outgoing: Boolean, text: String, onClick: () -> Unit, onRemo
 private fun ReactionPicker(remote: MemosRemote, onDismiss: () -> Unit, onPick: (String) -> Unit) {
     var choices by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(remote) { choices = remote.reactionChoices() }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CtrlColors.Surface, shape = CtrlSheetShape, tonalElevation = 0.dp) {
+    ModalBottomSheet(modifier = panelTop(), onDismissRequest = onDismiss, containerColor = CtrlColors.Surface, shape = CtrlSheetShape, tonalElevation = 0.dp) {
         CtrlLabel(stringResource(R.string.reaction_pick), Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         val list = choices
         if (list == null) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
         } else {
             FlowRow(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -352,7 +357,15 @@ private fun LinkPicker(exclude: List<String>, onDismiss: () -> Unit, onPick: (St
     LaunchedEffect(Unit) {
         all = c.repo.listMemos().filter { m -> m.remoteId != null && exclude.none { sameMemo(it, m.remoteId) } }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CtrlColors.Surface, shape = CtrlSheetShape, tonalElevation = 0.dp) {
+    // Whole at once: at half height the list under the field had no room beside the keyboard.
+    ModalBottomSheet(
+        modifier = panelTop(),
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CtrlColors.Surface,
+        shape = CtrlSheetShape,
+        tonalElevation = 0.dp,
+    ) {
         CtrlLabel(stringResource(R.string.link_add), Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         CtrlTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = stringResource(R.string.link_search_hint))
         val list = all
@@ -377,7 +390,7 @@ private fun LinkPicker(exclude: List<String>, onDismiss: () -> Unit, onPick: (St
                         Text(
                             m.content.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty().ifEmpty { stringResource(R.string.memo) },
                             style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 2,
+                            maxLines = textLines(2),
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(relativeTime(m.date.toEpochMilli()), style = CtrlType.Mono, color = CtrlColors.Muted)

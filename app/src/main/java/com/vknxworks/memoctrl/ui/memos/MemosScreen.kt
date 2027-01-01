@@ -118,7 +118,11 @@ private fun MemoTimeline(sync: ManualSync, filter: ((MemoEntity) -> Boolean)?, n
                     MessageView(
                         Icons.Outlined.Edit,
                         stringResource(if (filter == null) R.string.memos_empty else R.string.memos_empty_tag),
-                        stringResource(if (filter == null) R.string.memos_empty_body else R.string.memos_empty_tag_body),
+                        stringResource(
+                            if (filter != null) R.string.memos_empty_tag_body
+                            else if (session?.account?.isLocal == true) R.string.memos_empty_body_local
+                            else R.string.memos_empty_body,
+                        ),
                         modifier = Modifier.padding(bottom = LocalBottomClearance.current),
                     )
                 } else {

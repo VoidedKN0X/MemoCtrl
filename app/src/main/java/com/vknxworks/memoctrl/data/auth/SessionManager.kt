@@ -25,9 +25,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -105,6 +108,8 @@ data class ActiveSession(
      * read and changed; nothing goes to or comes from the server until the user signs in again.
      */
     val loginLost: Boolean = false,
+    /** Counts since the app started how often a login was lost or came back: the pages start over then. */
+    val renewed: Int = 0,
 ) {
     val remote: MemosRemote get() = repo.remote
 }
@@ -169,6 +174,10 @@ sealed interface SyncCheck {
     data class NeedsConfirmation(val version: String, val message: String) : SyncCheck
 }
 
+/** See [SessionManager.cantOpen]. [active]: null while no account is open. */
+internal suspend fun cantOpen(active: Flow<Any?>, unreadable: Flow<Boolean>): Boolean =
+    combine(active, unreadable) { a, bad -> if (bad) true else if (a != null) false else null }.filterNotNull().first()
+
 /** Saved Memos accounts and the active one. Tokens are stored encrypted and never leave the phone except to their server. */
 class SessionManager(
     private val context: Context,
@@ -178,6 +187,8 @@ class SessionManager(
     private val files: FileStorage,
     private val settings: SettingsRepository,
     private val vault: LockVault,
+    /** Whether a login is sealed with the app lock now. Asked with [mutex] held, see [com.vknxworks.memoctrl.data.lock.SealNow]. */
+    private val sealNow: () -> Boolean,
     private val scope: CoroutineScope,
 ) {
     private val http: OkHttpClient get() = httpClient()
@@ -190,14 +201,13 @@ class SessionManager(
     val accounts: StateFlow<List<Account>> = _accounts.asStateFlow()
 
     private val _active = MutableStateFlow<ActiveSession?>(null)
+    /** See [ActiveSession.renewed]. */
+    @Volatile var renewed = 0
+        private set
     val active: StateFlow<ActiveSession?> = _active.asStateFlow()
 
     private val _ready = MutableStateFlow(false)
     val ready: StateFlow<Boolean> = _ready.asStateFlow()
-
-    init {
-        scope.launch { load() }
-    }
 
     private val copy = AccountsCopy(java.io.File(context.noBackupFilesDir, "accounts.json"))
 
@@ -205,6 +215,16 @@ class SessionManager(
 
     /** The list of accounts is there but can't be read. Nothing is written over it, and nobody is asked to sign in. */
     val unreadable: StateFlow<Boolean> = _unreadable.asStateFlow()
+
+    init {
+        scope.launch { load() }
+    }
+
+    /**
+     * Whether the saved accounts certainly can't be read, so that no page of the app is there. While the app is locked that
+     * isn't known yet: waits for the answer. A login that can't be opened is none of this: the app opens without it.
+     */
+    suspend fun cantOpen(): Boolean = cantOpen(_active, _unreadable)
 
     private suspend fun load() = mutex.withLock { loadLocked() }
 
@@ -258,9 +278,9 @@ class SessionManager(
     /** The token of [acc], or null while it's sealed by the app lock and the app is locked. */
     private suspend fun tokenOf(acc: Account): String? = withContext(Dispatchers.Default) { unsealed(KeystoreCrypto.decrypt(acc.tokenEnc), vault::open) }
 
-    /** Encrypts a token for saving: with the Keystore, and also with the app lock's key when it's on. */
+    /** Encrypts a token for saving: with the Keystore, and also with the app lock's key when it's on. Call with [mutex] held. */
     private suspend fun storeToken(token: String): String = withContext(Dispatchers.Default) {
-        val inner = if (vault.enabled) vault.seal(token) ?: throw ApiException(str(R.string.error_unlock_first)) else token
+        val inner = if (sealNow()) vault.seal(token) ?: throw ApiException(str(R.string.error_unlock_first)) else token
         KeystoreCrypto.encrypt(inner)
     }
 
@@ -304,7 +324,7 @@ class SessionManager(
 
     /** With the app lock on, seals any saved login that is still Keystore-only. Call with [mutex] held. */
     private suspend fun sealUnsealed() {
-        if (!vault.enabled || !vault.isOpen) return
+        if (!sealNow() || !vault.isOpen) return
         var changed = false
         val list = _accounts.value.map { acc ->
             val plain = KeystoreCrypto.decrypt(acc.tokenEnc) ?: return@map acc
@@ -494,7 +514,8 @@ class SessionManager(
                         username = me.username,
                         displayName = user.name,
                         label = label.trim(),
-                        tokenEnc = storeToken(cleanToken),
+                        // Encrypted where it is saved, below.
+                        tokenEnc = "",
                         startDateEpochSecond = me.createTime?.epochSecond ?: 0,
                         defaultVisibility = user.defaultVisibility,
                         avatarUrl = me.avatarUrl,
@@ -513,7 +534,7 @@ class SessionManager(
                         username = me.username ?: me.name.orEmpty(),
                         displayName = me.nickname ?: me.name.orEmpty(),
                         label = label.trim(),
-                        tokenEnc = storeToken(cleanToken),
+                        tokenEnc = "",
                         startDateEpochSecond = me.createdTs,
                         defaultVisibility = me.defaultVisibility,
                         avatarUrl = me.avatarUrl,
@@ -527,13 +548,13 @@ class SessionManager(
             throw e
         }
 
-        mutex.withLock {
+        return mutex.withLock {
             val existing = _accounts.value.firstOrNull { it.key == account.key }
-            val merged = account.copy(acceptedVersions = (existing?.acceptedVersions.orEmpty() + account.acceptedVersions).distinct())
+            val merged = account.copy(tokenEnc = storeToken(cleanToken), acceptedVersions = (existing?.acceptedVersions.orEmpty() + account.acceptedVersions).distinct())
             persist(_accounts.value.filterNot { it.key == account.key } + merged, merged.key)
             activate(merged, cleanToken)
+            merged
         }
-        return account
     }
 
     private fun Throwable.isTlsProblem(): Boolean {
@@ -581,6 +602,8 @@ class SessionManager(
     suspend fun moveLocalMemos(localKey: String, targetKey: String): Int = mutex.withLock {
         val local = _accounts.value.firstOrNull { it.key == localKey && it.isLocal } ?: return@withLock 0
         val target = _accounts.value.firstOrNull { it.key == targetKey && !it.isLocal } ?: return@withLock 0
+        // An unposted memo goes along in the server account's draft, after the one that is there already.
+        val draft = settings.joinedDraft(local.key, target.key)
         // Stop the local-only account's repository first, so nothing writes to it while its memos move.
         val wasActive = _active.value?.account?.key == local.key
         if (wasActive) _active.value?.repo?.close()
@@ -591,11 +614,7 @@ class SessionManager(
             if (wasActive) activate(local)
             throw e
         }
-        // An unposted memo goes along as the server account's draft, unless that one has a draft already.
-        val draft = settings.draft(local.key)
-        if ((draft.content.isNotEmpty() || draft.location != null) && settings.draft(target.key).content.isEmpty()) {
-            settings.saveDraft(target.key, draft)
-        }
+        if (draft != null) settings.storeDraft(target.key, draft)
         settings.clearDraft(local.key)
         // The originals, except any file that couldn't be copied: its memo still points to it.
         val stillUsed = db.getAllResources(target.key).flatMap { listOfNotNull(it.uri, it.localUri) }
@@ -753,7 +772,8 @@ class SessionManager(
             signedIn = token != null,
             drafts = settings.editDrafts(acc.key),
         )
-        _active.value = ActiveSession(acc, token.orEmpty(), repo, loginLost = token == null)
+        _active.value?.let { if (it.loginLost != (token == null)) renewed++ }
+        _active.value = ActiveSession(acc, token.orEmpty(), repo, loginLost = token == null, renewed = renewed)
     }
 
     /**

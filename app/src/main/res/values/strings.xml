@@ -295,7 +295,7 @@
     <string name="discard">Discard</string>
     <string name="editor_keep_draft_title">Keep this as a draft?</string>
     <string name="editor_post_title">Post this memo?</string>
-    <string name="editor_keep_draft_body">It opens again next time you write a new memo. Pictures and files aren\'t kept in drafts.</string>
+    <string name="editor_keep_draft_body">It opens again, with its pictures and files, next time you write a new memo.</string>
     <string name="editor_post_body">You haven\'t posted it yet.</string>
     <string name="editor_keep_draft">Keep draft</string>
     <string name="visibility_private_short">only you</string>
@@ -362,6 +362,7 @@
     <string name="memos_empty">No memos yet</string>
     <string name="memos_empty_tag">No memos with this tag</string>
     <string name="memos_empty_body">Capture a thought, a link or a to-do. It syncs to your Memos server.</string>
+    <string name="memos_empty_body_local">Capture a thought, a link or a to-do. It stays on this phone.</string>
     <string name="memos_empty_tag_body">Memos you write with this tag show up here.</string>
     <string name="memo_not_found">Memo not found</string>
     <string name="memo_not_found_body">It may have been deleted.</string>

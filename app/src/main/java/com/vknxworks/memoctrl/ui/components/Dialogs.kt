@@ -78,6 +78,7 @@ fun ActionItem(icon: ImageVector, label: String, tint: Color = MaterialTheme.col
 @Composable
 fun ActionSheet(title: String?, subtitle: String?, actions: List<SheetAction>, onDismiss: () -> Unit) {
     ModalBottomSheet(
+        modifier = panelTop(),
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = CtrlColors.Surface,
@@ -87,9 +88,9 @@ fun ActionSheet(title: String?, subtitle: String?, actions: List<SheetAction>, o
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) {
             if (title != null) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = textLines(2), overflow = TextOverflow.Ellipsis)
                     if (!subtitle.isNullOrBlank()) {
-                        Text(subtitle.uppercase(), style = CtrlType.Mono, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(subtitle.uppercase(), style = CtrlType.Mono, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = textLines(2), overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

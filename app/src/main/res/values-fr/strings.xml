@@ -274,7 +274,7 @@
     <string name="discard">Supprimer</string>
     <string name="editor_keep_draft_title">Garder comme brouillon ?</string>
     <string name="editor_post_title">Publier ce mémo ?</string>
-    <string name="editor_keep_draft_body">Il se rouvre la prochaine fois que vous écrivez un nouveau mémo. Les images et fichiers ne sont pas gardés dans les brouillons.</string>
+    <string name="editor_keep_draft_body">Il se rouvre, avec ses images et fichiers, la prochaine fois que vous écrivez un nouveau mémo.</string>
     <string name="editor_post_body">Vous ne l\'avez pas encore publié.</string>
     <string name="editor_keep_draft">Garder le brouillon</string>
     <string name="visibility_private_short">vous seul</string>
@@ -335,6 +335,7 @@
     <string name="memos_empty">Pas encore de mémos</string>
     <string name="memos_empty_tag">Aucun mémo avec ce tag</string>
     <string name="memos_empty_body">Notez une idée, un lien ou une tâche. Tout se synchronise avec votre serveur Memos.</string>
+    <string name="memos_empty_body_local">Notez une idée, un lien ou une tâche. Tout reste sur ce téléphone.</string>
     <string name="memos_empty_tag_body">Les mémos que vous écrivez avec ce tag apparaissent ici.</string>
     <string name="memo_not_found">Mémo introuvable</string>
     <string name="memo_not_found_body">Il a peut-être été supprimé.</string>

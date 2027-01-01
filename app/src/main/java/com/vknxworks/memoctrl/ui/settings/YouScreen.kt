@@ -1,5 +1,6 @@
 package com.vknxworks.memoctrl.ui.settings
 
+import com.vknxworks.memoctrl.ui.components.textLines
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.content.Intent
 import android.net.Uri
@@ -114,14 +115,14 @@ fun YouScreen() {
                 }
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(acc.title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (acc.isLocal) stringResource(R.string.local_account_subtitle) else acc.host, style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(acc.title, style = MaterialTheme.typography.headlineSmall, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
+                    Text(if (acc.isLocal) stringResource(R.string.local_account_subtitle) else acc.host, style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
                     val meta = if (acc.isLocal) "" else listOfNotNull(
                         "@${acc.username}".takeIf { acc.username.isNotBlank() && acc.username != acc.title },
                         acc.serverName,
                         acc.serverVersion?.let { stringResource(R.string.memos_version, it.removePrefix("v")) },
                     ).joinToString("  ·  ")
-                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = CtrlColors.Muted, maxLines = textLines(2), overflow = TextOverflow.Ellipsis)
                 }
             }
 

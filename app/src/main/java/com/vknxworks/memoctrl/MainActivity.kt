@@ -150,7 +150,10 @@ class MainActivity : ComponentActivity() {
         val uri = newFile.result(data) ?: return
         val app = applicationContext
         container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            if (container.settings.known() == null) com.vknxworks.memoctrl.data.files.ChosenFile.deleteIfEmpty(app.contentResolver, uri)
+            // The sign-in can't be opened: that page stands in place of the whole app, so nothing is there to write the file.
+            if (container.settings.known() == null || container.sessions.cantOpen()) {
+                com.vknxworks.memoctrl.data.files.ChosenFile.deleteIfEmpty(app.contentResolver, uri)
+            }
         }
     }
 }

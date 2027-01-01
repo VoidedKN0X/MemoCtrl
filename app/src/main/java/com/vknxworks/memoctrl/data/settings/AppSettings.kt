@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.vknxworks.memoctrl.R
+import com.vknxworks.memoctrl.str
+import java.io.IOException
 import com.vknxworks.memoctrl.data.UNREADABLE
 import com.vknxworks.memoctrl.data.api.ApiJson
 import com.vknxworks.memoctrl.data.appPrefs
@@ -95,7 +97,23 @@ data class AppSettings(
  * An unsent new memo, kept per account until it's posted or thrown away. For changes to an existing memo, [from] is the
  * mark of the text they were made in ([com.vknxworks.memoctrl.data.sync.Seen.mark]).
  */
-data class Draft(val content: String = "", val location: MemoLocation? = null, val from: String? = null)
+data class Draft(
+    val content: String = "",
+    val location: MemoLocation? = null,
+    val from: String? = null,
+    /** The pictures and files added to it, by their id on this phone. */
+    val files: List<String> = emptyList(),
+) {
+    val isEmpty get() = content.isEmpty() && location == null && files.isEmpty()
+
+    /** Both in one: nothing of either is lost. */
+    fun and(other: Draft) = Draft(
+        content = listOf(content, other.content).filter { it.isNotBlank() }.joinToString("\n\n"),
+        location = location ?: other.location,
+        from = from,
+        files = files + other.files,
+    )
+}
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     private object K {
@@ -187,9 +205,23 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     /** With the app lock on, drafts are encrypted with its key, like the server logins. Set by the container. */
     var vault: LockVault? = null
 
+    /** Whether a draft that is saved now is encrypted with that key: not while the lock is being turned off. */
+    var sealNow: () -> Boolean = { false }
+
     private fun draftKey(accountKey: String) = stringPreferencesKey("draft_" + hash(accountKey))
 
     suspend fun draft(accountKey: String): Draft = draftIfOpen(accountKey) ?: Draft()
+
+    /**
+     * What becomes [to]'s draft when the memos of [from] move there: after its own. Null when [from] has none.
+     * Throws when one of the two can't be opened now.
+     */
+    suspend fun joinedDraft(from: String, to: String): DraftText? {
+        val moving = draftIfOpen(from)
+        val there = draftIfOpen(to)
+        if (moving == null || there == null) throw IOException(str(R.string.error_unlock_first))
+        return if (moving.isEmpty) null else draftText(there.and(moving))
+    }
 
     /** Null when there is a draft that can't be opened now, because the app is locked. */
     private suspend fun draftIfOpen(accountKey: String): Draft? {
@@ -208,21 +240,27 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     }
 
     private fun parseDraft(raw: String): Draft? =
-        runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()?.let { Draft(it.content, it.location, it.from) }
+        runCatching { ApiJson.decodeFromString(StoredDraft.serializer(), raw) }.getOrNull()?.let { Draft(it.content, it.location, it.from, it.files) }
 
     suspend fun saveDraft(accountKey: String, draft: Draft) = storeDraft(accountKey, draftText(draft))
 
-    /** [draft] as it is stored: empty when there's nothing to keep, null when the app is locked already. */
-    fun draftText(draft: Draft): String? {
-        if (draft.content.isEmpty() && draft.location == null) return ""
-        val plain = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location, draft.from))
-        val v = vault?.takeIf { it.enabled } ?: return plain
-        return v.seal(plain)
+    /**
+     * [draft] as it is stored: [plain], empty when there's nothing to keep, or [sealed], encrypted with the app lock's key
+     * while that was still there. Which of the two is saved is decided where it is saved.
+     */
+    class DraftText internal constructor(internal val plain: String, internal val sealed: String?)
+
+    fun draftText(draft: Draft): DraftText {
+        if (draft.isEmpty) return DraftText("", null)
+        val plain = ApiJson.encodeToString(StoredDraft.serializer(), StoredDraft(draft.content, draft.location, draft.from, draft.files))
+        return DraftText(plain, vault?.takeIf { it.enabled }?.seal(plain))
     }
 
-    suspend fun storeDraft(accountKey: String, text: String?) {
-        if (text == null) return
+    suspend fun storeDraft(accountKey: String, draft: DraftText) {
         context.appPrefs.edit { p ->
+            // Asked here: the lock may have been turned off since the draft was encrypted, and its key is gone then.
+            // Locked without having been encrypted before, it can't be kept.
+            val text = if (draft.plain.isEmpty() || !sealNow()) draft.plain else vault?.seal(draft.plain) ?: draft.sealed ?: return@edit
             // A draft that is there but can't be read isn't "no draft": it is kept beside the new one.
             p[draftKey(accountKey)]?.takeIf { !LockVault.isSealed(it) && parseDraft(it) == null }
                 ?.let { p[stringPreferencesKey(draftKey(accountKey).name + UNREADABLE + System.currentTimeMillis())] = it }
@@ -291,4 +329,4 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
 }
 
 @kotlinx.serialization.Serializable
-private data class StoredDraft(val content: String = "", val location: MemoLocation? = null, val from: String? = null)
+private data class StoredDraft(val content: String = "", val location: MemoLocation? = null, val from: String? = null, val files: List<String> = emptyList())

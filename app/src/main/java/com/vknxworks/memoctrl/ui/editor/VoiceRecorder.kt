@@ -38,7 +38,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** One recording in progress: the phone's own recorder writing AAC sound into an .m4a file in the app's cache. */
-private class Recording(context: Context) {
+internal class Recording(context: Context) {
     val file: File = File(File(context.cacheDir, "camera").also { it.mkdirs() }, "Voice ${LocalDateTime.now().format(STAMP)}.m4a")
     private var recorder: MediaRecorder? = MediaRecorder(context)
     val startedAt: Long
@@ -87,15 +87,29 @@ private class Recording(context: Context) {
     }
 }
 
+/** The recording of the dialog that is open, for the editor: when that closes, for example for the app lock, it isn't lost. */
+internal class Voice {
+    var recording by mutableStateOf<Recording?>(null)
+
+    /** Ends it and gives the sound. Null when there is none. */
+    fun take(context: Context): Uri? {
+        val r = recording ?: return null
+        recording = null
+        return if (r.stop()) uriOf(context, r) else null
+    }
+}
+
+private fun uriOf(context: Context, r: Recording): Uri = FileProvider.getUriForFile(context, context.packageName + ".files", r.file)
+
 /**
  * Records a voice memo with the phone's microphone and hands the sound file to [onRecorded], which
  * attaches it to the memo like any other file. The microphone is only used while this dialog shows
  * "Recording"; leaving the app stops the recording and keeps what was said until then.
  */
 @Composable
-fun VoiceRecorderDialog(onDismiss: () -> Unit, onRecorded: (Uri) -> Unit) {
+internal fun VoiceRecorderDialog(voice: Voice, onDismiss: () -> Unit, onRecorded: (Uri) -> Unit) {
     val context = LocalContext.current
-    var recording by remember { mutableStateOf<Recording?>(null) }
+    val recording = voice.recording
     var stopped by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var denied by remember { mutableStateOf(false) }
@@ -103,7 +117,7 @@ fun VoiceRecorderDialog(onDismiss: () -> Unit, onRecorded: (Uri) -> Unit) {
 
     fun start() {
         try {
-            recording = Recording(context)
+            voice.recording = Recording(context)
         } catch (e: Exception) {
             failed = true
         }
@@ -130,26 +144,23 @@ fun VoiceRecorderDialog(onDismiss: () -> Unit, onRecorded: (Uri) -> Unit) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && recording?.running == true) {
-                recording?.stop()
+            if (event == Lifecycle.Event.ON_STOP && voice.recording?.running == true) {
+                voice.recording?.stop()
                 stopped = true
             }
         }
         owner.lifecycle.addObserver(observer)
-        onDispose {
-            owner.lifecycle.removeObserver(observer)
-            // Closed any other way than "Attach" (the screen went away): nothing is kept.
-            recording?.let { if (it.running) it.discard() }
-        }
+        // Closed any other way than with its buttons, the editor takes what was recorded.
+        onDispose { owner.lifecycle.removeObserver(observer) }
     }
 
     fun finish(keep: Boolean) {
-        val r = recording
-        recording = null
+        val r = voice.recording
+        voice.recording = null
         if (r != null) {
             val ok = r.stop()
             if (keep && ok) {
-                onRecorded(FileProvider.getUriForFile(context, context.packageName + ".files", r.file))
+                onRecorded(uriOf(context, r))
             } else {
                 r.discard()
             }

@@ -4,6 +4,7 @@ import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.api.MemosV0
 import com.vknxworks.memoctrl.data.api.MemosV1
 import com.vknxworks.memoctrl.data.model.MemoEntity
+import com.vknxworks.memoctrl.data.model.ResourceEntity
 import com.vknxworks.memoctrl.data.model.MemoVisibility
 import com.vknxworks.memoctrl.data.model.RemoteMemo
 import com.vknxworks.memoctrl.data.settings.Draft
@@ -168,13 +169,16 @@ class MissingMemosTest {
         assertEquals(50, phone.here.size)
     }
 
-    private fun keep(memo: MemoEntity, draft: Draft?, fails: Boolean = false): Pair<Any?, List<String>> {
+    private fun keep(memo: MemoEntity, draft: Draft?, fails: Boolean = false, here: List<ResourceEntity> = emptyList()): Pair<Any?, List<String>> {
         val done = ArrayList<String>()
         val r = runCatching {
-            runBlocking { MissingMemos.keepDraft(memo, { draft }, { done += "cleared" }) { if (fails) throw IOException("full"); done += "new ${it.content}" } }
+            runBlocking { MissingMemos.keepDraft(memo, { draft }, { done += "cleared" }, { ids -> here.filter { it.identifier in ids } }) { d, files -> if (fails) throw IOException("full"); done += "new ${d.content}" + files.joinToString("") { " +${it.identifier}" } } }
         }
         return r.getOrElse { "error" } to done
     }
+
+    private fun file(id: String, remoteId: String?) =
+        ResourceEntity(identifier = id, remoteId = remoteId, accountKey = "a", date = java.time.Instant.EPOCH, filename = id, uri = "", localUri = null, mimeType = null, memoId = null)
 
     @Test fun changesKeptByTheAppLockBecomeAMemoBeforeTheirsGoes() {
         assertEquals(true to listOf("new typed", "cleared"), keep(memo(1), Draft("typed")))
@@ -182,6 +186,12 @@ class MissingMemosTest {
         assertEquals(true to listOf("cleared"), keep(memo(1), Draft("text 1")))
         // Can't be opened now: the memo stays, and so does the draft.
         assertEquals(false to emptyList<String>(), keep(memo(1), null))
+        // A file that was added goes along. The server never got it: it is kept also when the text is as it was, or empty.
+        val sent = file("a", "attachments/1"); val unsent = file("b", null)
+        assertEquals(true to listOf("new typed +a", "cleared"), keep(memo(1), Draft("typed", files = listOf("a", "gone")), here = listOf(sent)))
+        assertEquals(true to listOf("new text 1 +b", "cleared"), keep(memo(1), Draft("text 1", files = listOf("b")), here = listOf(unsent)))
+        assertEquals(true to listOf("new  +b", "cleared"), keep(memo(1), Draft("", files = listOf("b")), here = listOf(unsent)))
+        assertEquals(true to listOf("cleared"), keep(memo(1), Draft("text 1", files = listOf("a")), here = listOf(sent)))
         // The new memo couldn't be written: nothing is cleared, and the memo isn't deleted.
         assertEquals("error" to emptyList<String>(), keep(memo(1), Draft("typed"), fails = true))
     }

@@ -26,6 +26,7 @@ import com.vknxworks.memoctrl.container
 import com.vknxworks.memoctrl.data.api.MemosRemote
 import com.vknxworks.memoctrl.data.model.LinkPreview
 import com.vknxworks.memoctrl.ui.components.openLink
+import com.vknxworks.memoctrl.ui.components.textLines
 import com.vknxworks.memoctrl.ui.theme.CtrlColors
 import com.vknxworks.memoctrl.ui.theme.CtrlShapes
 import com.vknxworks.memoctrl.ui.theme.CtrlType
@@ -97,12 +98,12 @@ fun LinkPreviews(content: String, remote: MemosRemote) {
                 }
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     if (p.title.isNotEmpty()) {
-                        Text(p.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(p.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = textLines(2), overflow = TextOverflow.Ellipsis)
                     }
                     if (p.description.isNotEmpty()) {
-                        Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(p.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = textLines(3), overflow = TextOverflow.Ellipsis)
                     }
-                    Text(link.toHttpUrlOrNull()?.host ?: link, style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(link.toHttpUrlOrNull()?.host ?: link, style = CtrlType.Mono, color = CtrlColors.Muted, maxLines = textLines(1), overflow = TextOverflow.Ellipsis)
                 }
             }
             }

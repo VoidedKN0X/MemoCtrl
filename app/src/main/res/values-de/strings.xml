@@ -274,7 +274,7 @@
     <string name="discard">Verwerfen</string>
     <string name="editor_keep_draft_title">Als Entwurf behalten?</string>
     <string name="editor_post_title">Dieses Memo posten?</string>
-    <string name="editor_keep_draft_body">Er öffnet sich wieder, wenn du das nächste Mal ein neues Memo schreibst. Bilder und Dateien werden in Entwürfen nicht behalten.</string>
+    <string name="editor_keep_draft_body">Er öffnet sich mit seinen Bildern und Dateien wieder, wenn du das nächste Mal ein neues Memo schreibst.</string>
     <string name="editor_post_body">Du hast es noch nicht gepostet.</string>
     <string name="editor_keep_draft">Entwurf behalten</string>
     <string name="visibility_private_short">nur du</string>
@@ -335,6 +335,7 @@
     <string name="memos_empty">Noch keine Memos</string>
     <string name="memos_empty_tag">Keine Memos mit diesem Tag</string>
     <string name="memos_empty_body">Halte einen Gedanken, einen Link oder ein To-do fest. Es wird mit deinem Memos-Server synchronisiert.</string>
+    <string name="memos_empty_body_local">Halte einen Gedanken, einen Link oder ein To-do fest. Es bleibt auf diesem Telefon.</string>
     <string name="memos_empty_tag_body">Memos, die du mit diesem Tag schreibst, erscheinen hier.</string>
     <string name="memo_not_found">Memo nicht gefunden</string>
     <string name="memo_not_found_body">Es wurde vielleicht gelöscht.</string>

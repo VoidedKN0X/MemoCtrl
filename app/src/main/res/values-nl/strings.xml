@@ -260,7 +260,7 @@
     <string name="discard">Weggooien</string>
     <string name="editor_keep_draft_title">Dit als concept bewaren?</string>
     <string name="editor_post_title">Deze memo plaatsen?</string>
-    <string name="editor_keep_draft_body">Het opent opnieuw wanneer je de volgende keer een nieuwe memo schrijft. Afbeeldingen en bestanden worden niet in concepten bewaard.</string>
+    <string name="editor_keep_draft_body">Het opent opnieuw, met de afbeeldingen en bestanden, wanneer je de volgende keer een nieuwe memo schrijft.</string>
     <string name="editor_post_body">Je hebt ze nog niet geplaatst.</string>
     <string name="editor_keep_draft">Concept bewaren</string>
     <string name="visibility_private_short">alleen jij</string>
@@ -301,6 +301,7 @@
     <string name="memos_empty">Nog geen memo\'s</string>
     <string name="memos_empty_tag">Geen memo\'s met deze tag</string>
     <string name="memos_empty_body">Noteer een gedachte, een link of een taak. Ze wordt met je Memos-server gesynchroniseerd.</string>
+    <string name="memos_empty_body_local">Noteer een gedachte, een link of een taak. Ze blijft op deze telefoon.</string>
     <string name="memos_empty_tag_body">Memo\'s die je met deze tag schrijft, verschijnen hier.</string>
     <string name="memo_not_found">Memo niet gevonden</string>
     <string name="memo_not_found_body">Ze is misschien verwijderd.</string>

@@ -1,6 +1,7 @@
 package com.vknxworks.memoctrl.data.sync
 
 import com.vknxworks.memoctrl.data.model.MemoEntity
+import com.vknxworks.memoctrl.data.model.ResourceEntity
 import com.vknxworks.memoctrl.data.model.RemoteMemo
 import com.vknxworks.memoctrl.data.settings.Draft
 import kotlinx.coroutines.CancellationException
@@ -70,12 +71,17 @@ internal object MissingMemos {
 
     /**
      * Before [memo] goes: what was changed in it and kept aside when the app locked becomes a new memo, and only then the
-     * draft goes. False when there is a draft that can't be opened now: the memo has to stay until it can.
+     * draft goes. False when there is a draft that can't be opened now: the memo has to stay until it can. [files] gives the
+     * draft's added files that are still on the phone; one that the server never got is kept like a change.
      */
-    suspend fun keepDraft(memo: MemoEntity, read: suspend () -> Draft?, clear: suspend () -> Unit, create: suspend (Draft) -> Unit): Boolean {
+    suspend fun keepDraft(
+        memo: MemoEntity, read: suspend () -> Draft?, clear: suspend () -> Unit, files: suspend (List<String>) -> List<ResourceEntity>, create: suspend (Draft, List<ResourceEntity>) -> Unit,
+    ): Boolean {
         val draft = read() ?: return false
-        if (draft.content.isBlank()) return true
-        if (draft.content != memo.content || draft.location != memo.location) create(draft)
+        val added = files(draft.files)
+        val unsent = added.any { it.remoteId == null }
+        if (draft.content.isBlank() && !unsent) return true
+        if (draft.content != memo.content || draft.location != memo.location || unsent) create(draft, added)
         clear()
         return true
     }
