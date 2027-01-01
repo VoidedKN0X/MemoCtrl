@@ -14,9 +14,10 @@ Part of the [Ctrl series](#the-ctrl-series) by VKNXWorks.
 
 <p>
 <img src=".github/assets/screenshots/1-memos.png" width="200" alt="Memos">
-<img src=".github/assets/screenshots/2-explore.png" width="200" alt="Explore">
-<img src=".github/assets/screenshots/3-tags.png" width="200" alt="Tags">
+<img src=".github/assets/screenshots/2-tags.png" width="200" alt="Tags">
+<img src=".github/assets/screenshots/3-explore.png" width="200" alt="Explore">
 <img src=".github/assets/screenshots/4-search.png" width="200" alt="Search">
+<img src=".github/assets/screenshots/5-memos-light.png" width="200" alt="Memos light">
 </p>
 
 ## Features
